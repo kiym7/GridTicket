@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101112" />
+    <title>Redis 运维面板 · GridTicket</title>
+    <link rel="stylesheet" href="/cinema.css" />
+    <link rel="stylesheet" href="/ops.css" />
+    <script defer src="/cinema.js"></script>
+    <script defer src="/ops.js"></script>
+  </head>
+  <body>
+    <header id="siteHeader" data-page="ops"></header>
+    <main class="container ops-main">
+      <a href="/" class="back-link">← 返回电影首页</a>
+      <div class="ops-title">
+        <div>
+          <h1>Redis 运维面板</h1>
+          <p>查看购票服务的累计指标，核对座位数据并测试限流效果。</p>
+        </div>
+        <div class="redis-layers" aria-hidden="true"><i></i><i></i><i></i></div>
+      </div>
+      <section class="metric-section" aria-labelledby="metricsHeading">
+        <div class="section-head">
+          <h2 id="metricsHeading">业务计数器</h2>
+          <div class="metric-tools">
+            <span id="statsTime" role="status"></span
+            ><button id="refreshStats" class="btn btn-outline" type="button">
+              刷新指标
+            </button>
+          </div>
+        </div>
+        <dl id="stats" class="metrics"></dl>
+        <p id="statsError" class="error" role="alert" hidden></p>
+      </section>
+      <div class="tools-grid">
+        <section class="ops-panel" aria-labelledby="reconcileHeading">
+          <div class="panel-heading">
+            <h2 id="reconcileHeading">三方对账</h2>
+            <p>核对 Redis 座位图、占座流水和订单表。</p>
+          </div>
+          <div class="reconcile-controls">
+            <button id="runReconcile" class="btn btn-gold" type="button">
+              执行一次对账
+            </button>
+            <details>
+              <summary>修复规则</summary>
+              <p>
+                有占座但暂时查不到有效订单时，保留座位并告警。后续扫描确认一致后，告警会标为已核实。已支付订单缺座时自动补位。待支付订单缺座或流水不足时记为待处理。
+              </p>
+            </details>
+          </div>
+          <p id="reconcileResult" class="feedback" role="status" hidden></p>
+          <div class="diff-heading">
+            <h3>最近差异</h3>
+            <button id="refreshDiffs" class="text-btn" type="button">
+              刷新记录
+            </button>
+          </div>
+          <div
+            class="table-scroll"
+            role="region"
+            aria-label="最近 30 条差异记录"
+            tabindex="0"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">时间</th>
+                  <th scope="col">场次</th>
+                  <th scope="col">订单</th>
+                  <th scope="col">类型</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">详情</th>
+                </tr>
+              </thead>
+              <tbody id="diffs"></tbody>
+            </table>
+          </div>
+          <p class="table-note" id="diffNote" role="status">
+            正在读取差异记录…
+          </p>
+        </section>
+        <section class="ops-panel bucket-panel" aria-labelledby="bucketHeading">
+          <div class="panel-heading">
+            <h2 id="bucketHeading">令牌桶演示</h2>
+            <p>向独立演示桶连续发起请求，观察放行和拒绝的数量。</p>
+          </div>
+          <form id="rateForm">
+            <div class="inputs">
+              <label for="n"
+                >请求数<input
+                  type="number"
+                  id="n"
+                  name="n"
+                  min="1"
+                  max="2000"
+                  step="1"
+                  required
+                  value="100"
+              /></label>
+              <label for="cap"
+                >桶容量<input
+                  type="number"
+                  id="cap"
+                  name="capacity"
+                  min="1"
+                  max="500"
+                  step="1"
+                  required
+                  value="20"
+              /></label>
+            </div>
+            <p class="rate-hint">每秒补充的令牌数与桶容量相同。</p>
+            <button class="btn btn-gold" id="runRateLimit" type="submit">
+              运行演示 <span data-icon="arrow"></span>
+            </button>
+          </form>
+          <div id="rateResult" class="bucket-output" hidden>
+            <h3>本轮结果</h3>
+            <p id="rateCounts" role="status"></p>
+            <div class="ratio-track" aria-hidden="true">
+              <span id="allowedBar"></span>
+            </div>
+            <small id="rateDetails"></small>
+          </div>
+          <p id="rateError" class="error" role="alert" hidden></p>
+        </section>
+      </div>
+    </main>
+    <footer id="siteFooter"></footer>
+  </body>
+</html>

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101112" />
+    <title>选择座位 · GridTicket</title>
+    <link rel="stylesheet" href="/cinema.css" />
+    <link rel="stylesheet" href="/tickets.css" />
+    <script defer src="/cinema.js"></script>
+    <script defer src="/ticket-ui.js"></script>
+    <script defer src="/seats.js"></script>
+  </head>
+  <body class="ticket-page seat-page">
+    <header id="siteHeader" data-page="seats"></header>
+    <main class="container ticket-main" id="main">
+      <a class="tk-back" href="/index.html"
+        ><span aria-hidden="true">←</span> 返回电影首页</a
+      >
+      <div class="tk-titlebar">
+        <div>
+          <p class="eyebrow">SEAT SELECTION</p>
+          <h1 id="title">选择座位</h1>
+          <p class="tk-subtitle" id="subtitle">正在获取场次信息…</p>
+        </div>
+        <details class="tk-screening-switch" id="screeningSwitch">
+          <summary>切换场次 <span aria-hidden="true">⌄</span></summary>
+          <form id="screeningForm">
+            <label for="screeningId">场次编号</label>
+            <div>
+              <input
+                id="screeningId"
+                name="screeningId"
+                inputmode="numeric"
+                type="text"
+                pattern="[1-9][0-9]*"
+                required
+                autocomplete="off"
+              /><button class="btn btn-outline" type="submit">查询</button>
+            </div>
+          </form>
+        </details>
+      </div>
+
+      <div class="tk-seat-layout">
+        <section class="tk-panel tk-auditorium" aria-labelledby="hallTitle">
+          <div class="tk-panel-head">
+            <h2 id="hallTitle">影厅座位图</h2>
+            <button class="tk-link-btn" id="refreshMap" type="button">
+              <span class="tk-refresh" aria-hidden="true">↻</span> 刷新座位
+            </button>
+          </div>
+          <div class="tk-map-message" id="mapMessage" role="status">
+            正在加载座位图…
+          </div>
+          <div id="mapContent" hidden>
+            <div class="tk-screen"><span>银幕中央</span></div>
+            <div class="tk-scroll-hint" id="scrollHint" hidden>
+              左右滑动查看全部座位 <span aria-hidden="true">↔</span>
+            </div>
+            <div
+              class="tk-map-scroll"
+              id="mapScroll"
+              role="region"
+              tabindex="0"
+              aria-label="影厅座位图，可横向滚动"
+            >
+              <div
+                class="tk-hall"
+                id="hall"
+                role="group"
+                aria-label="选择座位，每笔订单最多 6 座"
+              ></div>
+            </div>
+            <div class="tk-legend">
+              <span><i aria-hidden="true"></i>可选</span
+              ><span
+                ><i class="tk-key-selected" aria-hidden="true"></i>已选</span
+              ><span><i class="tk-key-held" aria-hidden="true"></i>已占</span>
+              <span class="tk-availability" id="availability"></span>
+            </div>
+          </div>
+        </section>
+
+        <aside class="tk-panel tk-summary" aria-label="购票明细" id="summary">
+          <div class="tk-summary-head">
+            <p class="eyebrow" id="summaryLabel">YOUR SELECTION</p>
+            <h2 id="summaryHeading">选座明细</h2>
+          </div>
+          <div class="tk-summary-body">
+            <div id="selectionDetails">
+              <div class="tk-kv">
+                <span>场次编号</span><strong id="showId">—</strong>
+              </div>
+              <div class="tk-kv">
+                <span>单张票价</span><strong id="unitPrice">—</strong>
+              </div>
+              <div class="tk-kv">
+                <span>购票资格</span><strong id="tokenState">待领取</strong>
+              </div>
+              <div class="tk-pick-title">
+                <span>已选座位</span><span><b id="pickCount">0</b> / 6</span>
+              </div>
+              <div
+                class="tk-seat-chips"
+                id="pickSeats"
+                aria-live="polite"
+              ></div>
+            </div>
+            <div id="orderDetails" hidden>
+              <div class="tk-kv">
+                <span>订单状态</span
+                ><strong id="orderStatus" class="tk-badge"></strong>
+              </div>
+              <div class="tk-receipt-line">
+                <span>订单号</span
+                ><strong class="tk-order-no" id="orderNo"></strong>
+              </div>
+              <div class="tk-receipt-line">
+                <span>座位</span><strong id="orderSeats"></strong>
+              </div>
+              <p id="orderTime" class="tk-receipt-time"></p>
+            </div>
+            <div class="tk-total">
+              <span>合计</span><strong id="totalPrice">—</strong>
+            </div>
+            <div class="tk-purchase-actions">
+              <button class="btn btn-gold" id="orderBtn" type="button" disabled>
+                加载中
+              </button>
+              <button
+                class="btn btn-outline"
+                id="cancelBtn"
+                type="button"
+                hidden
+              >
+                取消订单
+              </button>
+            </div>
+            <p class="tk-help" id="purchaseHint"></p>
+            <a class="tk-all-orders" href="/orders.html" id="allOrders" hidden
+              >查看我的订单 <span aria-hidden="true">→</span></a
+            >
+            <p
+              id="purchaseError"
+              class="tk-inline-error"
+              role="alert"
+              hidden
+            ></p>
+          </div>
+        </aside>
+      </div>
+      <div class="tk-mobile-pay" aria-label="购票快捷操作">
+        <div><span>合计</span><strong id="mobileTotal">—</strong></div>
+        <button class="btn btn-gold" id="mobileBuy" type="button" disabled>
+          加载中
+        </button>
+      </div>
+    </main>
+    <footer id="siteFooter"></footer>
+  </body>
+</html>

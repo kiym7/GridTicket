@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101112" />
+    <title>我的订单 · GridTicket</title>
+    <link rel="stylesheet" href="/cinema.css" />
+    <link rel="stylesheet" href="/tickets.css" />
+    <script defer src="/cinema.js"></script>
+    <script defer src="/ticket-ui.js"></script>
+    <script defer src="/orders.js"></script>
+  </head>
+  <body class="ticket-page orders-page">
+    <header id="siteHeader" data-page="orders"></header>
+    <main class="container ticket-main" id="main">
+      <a class="tk-back" href="/index.html"
+        ><span aria-hidden="true">←</span> 返回电影首页</a
+      >
+      <div class="tk-titlebar">
+        <div>
+          <p class="eyebrow">MY TICKETS</p>
+          <h1>我的订单</h1>
+          <p class="tk-subtitle">查看最近 50 笔购票记录，管理待支付订单。</p>
+        </div>
+        <button class="btn btn-outline" type="button" id="refreshOrders" hidden>
+          <span class="tk-refresh" aria-hidden="true">↻</span> 刷新订单
+        </button>
+      </div>
+      <div class="tk-order-tools" id="orderTools" hidden>
+        <div class="tk-filters" role="group" aria-label="按订单状态筛选">
+          <button type="button" data-filter="ALL" aria-pressed="true">
+            全部
+          </button>
+          <button type="button" data-filter="PENDING_PAY" aria-pressed="false">
+            待支付
+          </button>
+          <button type="button" data-filter="PAID" aria-pressed="false">
+            已支付
+          </button>
+          <button type="button" data-filter="CLOSED" aria-pressed="false">
+            已关闭
+          </button>
+        </div>
+        <span id="orderCount" aria-live="polite"></span>
+      </div>
+      <p id="ordersError" role="alert" class="tk-inline-error" hidden></p>
+      <div id="list" class="tk-order-list" aria-label="购票记录"></div>
+      <section id="listState" class="tk-empty">
+        <div class="tk-ticket-icon" aria-hidden="true"><i></i></div>
+        <h2 id="stateTitle">正在读取订单…</h2>
+        <p id="stateDescription"></p>
+        <button
+          class="btn btn-gold"
+          id="stateButton"
+          type="button"
+          hidden
+        ></button>
+        <a href="/index.html" class="btn btn-gold" id="browseLink" hidden
+          >浏览影片 <span aria-hidden="true">→</span></a
+        >
+      </section>
+    </main>
+    <template id="orderTemplate">
+      <article class="tk-ticket-card">
+        <div class="tk-ticket-info">
+          <div class="tk-card-top">
+            <span class="tk-badge" data-role="status"></span
+            ><a data-role="screening" class="tk-show-link"></a>
+          </div>
+          <h2 data-role="seats"></h2>
+          <div class="tk-serial">
+            订单号 <span class="tk-order-no" data-role="number"></span>
+          </div>
+          <p data-role="time" class="tk-card-time"></p>
+        </div>
+        <div class="tk-ticket-stub">
+          <span class="tk-stub-label">订单金额</span
+          ><strong data-role="price"></strong>
+          <div class="tk-card-actions" data-role="actions">
+            <button class="btn btn-gold" type="button" data-action="pay">
+              模拟支付</button
+            ><button class="tk-link-btn" type="button" data-action="cancel">
+              取消订单
+            </button>
+          </div>
+        </div>
+      </article>
+    </template>
+    <footer id="siteFooter"></footer>
+  </body>
+</html>

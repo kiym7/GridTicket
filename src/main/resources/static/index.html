@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101112" />
+    <title>GridTicket · 电影首页</title>
+    <link rel="stylesheet" href="/cinema.css" />
+    <link rel="stylesheet" href="/home.css" />
+    <script defer src="/cinema.js"></script>
+    <script defer src="/home.js"></script>
+  </head>
+  <body>
+    <header id="siteHeader" data-page="home"></header>
+    <main>
+      <section id="featured" class="feature" aria-labelledby="featureTitle">
+        <div class="feature-art" id="featureArt" aria-hidden="true"></div>
+        <div class="container feature-wrap">
+          <div class="feature-copy">
+            <div class="feature-label">
+              <span></span> 精选电影 <b lang="en">FEATURED FILM</b>
+            </div>
+            <h1 id="featureTitle">正在读取片单</h1>
+            <div class="original-title" id="originalTitle" lang="en"></div>
+            <div id="featureMeta" class="feature-meta"></div>
+            <p id="synopsis" class="synopsis"></p>
+            <div class="feature-show" aria-live="polite">
+              <i data-icon="clock"></i><span id="nextShow">正在查询场次…</span>
+            </div>
+            <div class="feature-actions">
+              <a id="featureBuy" class="btn btn-gold" hidden
+                ><i data-icon="ticket"></i>选座购票</a
+              ><a class="btn glass-btn" href="#movies"
+                >浏览片单 <i data-icon="arrow"></i
+              ></a>
+            </div>
+          </div>
+          <div class="feature-side">
+            <div class="hero-poster" id="heroPoster" hidden></div>
+            <div class="feature-pager" id="featurePager" hidden>
+              <button
+                type="button"
+                data-icon="left"
+                id="prevFilm"
+                aria-label="上一部精选影片"
+              ></button
+              ><span id="filmIndex"></span
+              ><button
+                type="button"
+                data-icon="right"
+                id="nextFilm"
+                aria-label="下一部精选影片"
+              ></button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section
+        class="container programme"
+        id="movies"
+        aria-labelledby="moviesTitle"
+      >
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">NOW SHOWING</div>
+            <h2 id="moviesTitle">
+              影院片单 <span id="movieCount" class="count"></span>
+            </h2>
+          </div>
+          <div
+            id="genreFilters"
+            class="genre-filters"
+            aria-label="按类型筛选"
+          ></div>
+        </div>
+        <div id="movieWall" class="movie-wall" aria-live="polite"></div>
+      </section>
+      <section
+        class="container schedule-section"
+        id="screenings"
+        aria-labelledby="screenTitle"
+      >
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">SHOWTIMES</div>
+            <h2 id="screenTitle">场次安排</h2>
+          </div>
+          <span class="scope-tag" id="screenScope"></span>
+        </div>
+        <div id="showList" class="show-list" aria-live="polite"></div>
+      </section>
+      <section
+        class="container cinema-section"
+        id="cinemas"
+        aria-labelledby="cinemasTitle"
+      >
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">NEARBY CINEMAS</div>
+            <h2 id="cinemasTitle">附近影院</h2>
+          </div>
+          <button
+            type="button"
+            class="btn btn-outline"
+            id="geoToggle"
+            aria-controls="geoForm"
+            aria-expanded="false"
+          >
+            <i data-icon="sliders"></i>调整范围
+          </button>
+        </div>
+        <form id="geoForm" class="geo-form" hidden>
+          <label
+            >经度<input
+              id="lng"
+              type="number"
+              step="any"
+              required
+              min="-180"
+              max="180"
+              value="116.32"
+          /></label>
+          <label
+            >纬度<input
+              id="lat"
+              type="number"
+              step="any"
+              required
+              min="-85"
+              max="85"
+              value="39.98"
+          /></label>
+          <label
+            >半径（公里）<input
+              id="radius"
+              type="number"
+              step="any"
+              min="0.01"
+              max="200"
+              value="50"
+              required
+          /></label>
+          <button class="btn btn-gold" type="submit">查找影院</button>
+        </form>
+        <div id="cinemaCards" class="cinema-cards" aria-live="polite"></div>
+      </section>
+    </main>
+    <footer id="siteFooter"></footer>
+  </body>
+</html>

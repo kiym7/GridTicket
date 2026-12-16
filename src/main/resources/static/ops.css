@@ -1,0 +1,346 @@
+.ops-main {
+  padding-block: 24px 58px;
+}
+.ops-main h1,
+.ops-main h2,
+.ops-main h3,
+.ops-main p,
+.ops-main dl,
+.ops-main dd {
+  margin: 0;
+}
+.back-link {
+  color: var(--muted);
+  font-size: 13px;
+}
+.back-link:hover,
+.text-btn:hover {
+  color: var(--gold);
+}
+.ops-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  margin: 16px 0 30px;
+  padding: 25px 32px;
+  overflow: hidden;
+  border: 1px solid #413c30;
+  border-radius: 12px;
+  background: linear-gradient(100deg, #1b1c1d 32%, #30291d);
+}
+.ops-title h1 {
+  font-size: clamp(29px, 3.1vw, 44px);
+  line-height: 1.22;
+  letter-spacing: -0.04em;
+}
+.ops-title p,
+.panel-heading p {
+  color: var(--muted);
+  margin-top: 6px;
+  font-size: 14px;
+}
+.redis-layers {
+  width: 84px;
+  height: 72px;
+  position: relative;
+  flex: none;
+  margin-right: 18px;
+}
+.redis-layers i {
+  position: absolute;
+  top: 6px;
+  left: 13px;
+  width: 56px;
+  height: 56px;
+  transform: scaleY(0.52) rotate(45deg);
+  border-radius: 6px;
+  border: 2px solid #e5b360;
+  background: #342c20;
+}
+.redis-layers i:nth-child(1) {
+  top: 23px;
+  opacity: 0.45;
+}
+.redis-layers i:nth-child(2) {
+  top: 13px;
+  opacity: 0.75;
+}
+.redis-layers i:nth-child(3) {
+  top: 3px;
+  background: #6a5232;
+}
+.ops-main h2 {
+  font-size: 21px;
+  line-height: 1.4;
+}
+.ops-main h3 {
+  font-size: 15px;
+}
+.section-head,
+.diff-heading,
+.metric-tools,
+.reconcile-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.section-head,
+.diff-heading {
+  justify-content: space-between;
+}
+.section-head {
+  margin-bottom: 14px;
+}
+.metric-tools,
+.table-note,
+.rate-hint,
+.bucket-output small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ops-main .btn {
+  min-height: 38px;
+  padding: 8px 15px;
+  font-size: 13px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+.metric,
+.ops-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.metric {
+  padding: 15px 17px;
+}
+.metric dt {
+  font-size: 14px;
+  font-weight: 600;
+}
+.metric dd {
+  margin-top: 7px;
+  font: 650 clamp(23px, 2.4vw, 34px) / 1.25 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+.metric code {
+  display: block;
+  margin-top: 3px;
+  font:
+    11px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.tools-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(285px, 1fr);
+  gap: 18px;
+  margin-top: 24px;
+  align-items: start;
+}
+.ops-panel {
+  padding: 23px;
+  min-width: 0;
+}
+.panel-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panel-heading h2::before {
+  content: "";
+  width: 3px;
+  height: 0.85em;
+  border-radius: 2px;
+  background: var(--gold);
+}
+.reconcile-controls {
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.reconcile-controls details {
+  color: var(--muted);
+  font-size: 13px;
+}
+.reconcile-controls details[open] {
+  width: 100%;
+}
+.reconcile-controls summary {
+  cursor: pointer;
+}
+.reconcile-controls details p {
+  margin-top: 6px;
+}
+.diff-heading {
+  margin: 20px 0 9px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.text-btn {
+  color: var(--gold);
+  background: none;
+  border: 0;
+  padding: 5px 0 5px 8px;
+  font-size: 13px;
+}
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.ops-main table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.ops-main th,
+.ops-main td {
+  padding: 8px 9px;
+  text-align: left;
+}
+.ops-main th {
+  font-weight: 550;
+  color: var(--muted);
+  background: #222325;
+  white-space: nowrap;
+}
+.ops-main td {
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+.ops-main td:not(:last-child) {
+  white-space: nowrap;
+}
+.ops-main td:last-child {
+  min-width: 7em;
+  overflow-wrap: anywhere;
+}
+.ops-main .empty-row {
+  text-align: center;
+  padding: 18px 10px;
+  color: var(--muted);
+}
+.state-chip {
+  display: inline-block;
+  padding: 1px 7px;
+  background: #2a2a2a;
+  border-radius: 4px;
+}
+.state-chip.fixed {
+  background: #25372d;
+  color: #b1d6be;
+}
+.state-chip.open {
+  background: #3b3020;
+  color: var(--gold);
+}
+.ops-main .table-note {
+  margin-top: 8px;
+}
+.inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 19px;
+}
+.inputs label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.inputs input {
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 8px 10px;
+  width: 100%;
+}
+.ops-main .rate-hint {
+  margin: 9px 0 16px;
+}
+.ops-main .error,
+.ops-main .feedback {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.ops-main .error {
+  color: #f3af98;
+}
+.feedback {
+  color: var(--gold);
+}
+.bucket-output {
+  margin-top: 18px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.bucket-output p {
+  font-variant-numeric: tabular-nums;
+}
+.ratio-track {
+  height: 6px;
+  border-radius: 5px;
+  margin: 8px 0 5px;
+  overflow: hidden;
+  background: #676664;
+}
+.ratio-track span {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+@media (max-width: 950px) {
+  .metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tools-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 580px) {
+  .ops-title {
+    padding: 21px 17px;
+    gap: 8px;
+    margin: 12px 0 22px;
+  }
+  .ops-title p {
+    font-size: 13px;
+  }
+  .redis-layers {
+    transform: scale(0.68);
+    transform-origin: right center;
+    width: 61px;
+    margin: 0 12px 0 0;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .metric {
+    padding: 12px;
+  }
+  .metric-tools {
+    flex-wrap: wrap-reverse;
+    justify-content: end;
+    gap: 4px 8px;
+  }
+  .section-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ops-panel {
+    padding: 17px;
+  }
+  .tools-grid {
+    gap: 14px;
+  }
+}

@@ -6,11 +6,11 @@ GridTicket 是一个影院选座购票系统。观众可以查看附近影院和
 
 | 电影首页 | 场次与附近影院 |
 | :---: | :---: |
-| ![精选影片与海报墙](docs/screenshots/home.png) | ![场次时间、票价及影院距离](docs/screenshots/showtimes-and-cinemas.png) |
+| [![精选影片与海报墙](docs/screenshots/previews/home.png)](docs/screenshots/home.png) | [![场次时间、票价及影院距离](docs/screenshots/previews/showtimes-and-cinemas.png)](docs/screenshots/showtimes-and-cinemas.png) |
 | **账号登录** | **选座下单** |
-| ![演示账号登录弹窗](docs/screenshots/account-login.png) | ![影厅座位图、已选座位及合计金额](docs/screenshots/seat-selection.png) |
-| **我的订单** | **Redis 运维面板** |
-| ![已支付和已取消的票根式订单](docs/screenshots/orders.png) | ![业务计数器、对账及令牌桶演示](docs/screenshots/redis-dashboard.png) |
+| [![演示账号登录弹窗](docs/screenshots/previews/account-login.png)](docs/screenshots/account-login.png) | [![影厅座位图、已选座位及合计金额](docs/screenshots/previews/seat-selection.png)](docs/screenshots/seat-selection.png) |
+| **我的订单** | **运维面板** |
+| [![已支付和已取消的票根式订单](docs/screenshots/previews/orders.png)](docs/screenshots/orders.png) | [![Redis 业务计数器、对账及令牌桶演示](docs/screenshots/previews/redis-dashboard.png)](docs/screenshots/redis-dashboard.png) |
 
 ## 快速开始
 

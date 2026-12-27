@@ -4,6 +4,12 @@ USE gridticket;
 
 SET NAMES utf8mb4;
 
+DROP TABLE IF EXISTS seat_waitlist;
+
+DROP TABLE IF EXISTS channel_notify_task;
+
+DROP TABLE IF EXISTS refund_order;
+
 DROP TABLE IF EXISTS seat_release_task;
 
 DROP TABLE IF EXISTS reconcile_diff;

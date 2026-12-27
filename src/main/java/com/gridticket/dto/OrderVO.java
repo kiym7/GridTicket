@@ -16,4 +16,8 @@ public class OrderVO {
     private LocalDateTime expireAt;
     private LocalDateTime payTime;
     private long remainSeconds;
+    private String refundNo;
+    private BigDecimal refundFee;
+    private BigDecimal refundAmount;
+    private LocalDateTime refundTime;
 }

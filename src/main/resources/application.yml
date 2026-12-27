@@ -1,5 +1,11 @@
 server:
   port: 8080
+  tomcat:
+    threads:
+      max: 120
+      min-spare: 20
+    accept-count: 100
+    max-connections: 2048
 
 management:
   endpoints:
@@ -21,6 +27,12 @@ spring:
     url: jdbc:mysql://localhost:3306/gridticket?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
     username: root
     password: root123456
+    hikari:
+      minimum-idle: 10
+      maximum-pool-size: 20
+      connection-timeout: 1000
+      idle-timeout: 300000
+      max-lifetime: 1800000
   data:
     redis:
       host: localhost
@@ -28,9 +40,10 @@ spring:
       timeout: 2s
       lettuce:
         pool:
-          max-active: 16
-          max-idle: 8
-          min-idle: 2
+          max-active: 32
+          max-idle: 16
+          min-idle: 4
+          max-wait: 500ms
   jackson:
     default-property-inclusion: non_null
     date-format: yyyy-MM-dd HH:mm:ss
@@ -39,13 +52,33 @@ spring:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
 
 gridticket:
   order:
     expire-minutes: 15
-    ticket-token-ttl-seconds: 300
+    expire-poll-ms: 1000
+  release:
+    poll-ms: 1000
+    max-attempts: 8
+  notify:
+    poll-ms: 1000
+    max-attempts: 8
+    max-backoff-seconds: 300
+    connect-timeout-ms: 2000
+    read-timeout-ms: 2000
+  traffic:
+    order-global-qps: 300
+    order-screening-qps: 80
+    order-user-qps: 10
+    order-global-inflight: 40
+    order-screening-inflight: 20
+    inflight-ttl-ms: 30000
+  channel-sim:
+    base-url: http://localhost:8090
   cache:
+    local-ttl-seconds: 60
+    local-max-size: 5000
     screening-ttl-seconds: 1800
     null-ttl-seconds: 120
 

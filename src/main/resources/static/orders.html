@@ -10,6 +10,7 @@
     <script defer src="/cinema.js"></script>
     <script defer src="/ticket-ui.js"></script>
     <script defer src="/orders.js"></script>
+    <script defer src="/waitlist.js"></script>
   </head>
   <body class="ticket-page orders-page">
     <header id="siteHeader" data-page="orders"></header>
@@ -21,12 +22,17 @@
         <div>
           <p class="eyebrow">MY TICKETS</p>
           <h1>我的订单</h1>
-          <p class="tk-subtitle">查看最近 50 笔购票记录，管理待支付订单。</p>
+          <p class="tk-subtitle">查看最近 50 笔购票记录，管理待支付与已支付订单。</p>
         </div>
         <button class="btn btn-outline" type="button" id="refreshOrders" hidden>
           <span class="tk-refresh" aria-hidden="true">↻</span> 刷新订单
         </button>
       </div>
+      <section class="tk-waitlist" id="waitPanel" aria-labelledby="waitTitle" hidden>
+        <h2 id="waitTitle">我的连座候补</h2>
+        <div id="waitEntries"></div>
+        <p class="tk-help" role="status" id="waitMessage"></p>
+      </section>
       <div class="tk-order-tools" id="orderTools" hidden>
         <div class="tk-filters" role="group" aria-label="按订单状态筛选">
           <button type="button" data-filter="ALL" aria-pressed="true">
@@ -82,6 +88,9 @@
               模拟支付</button
             ><button class="tk-link-btn" type="button" data-action="cancel">
               取消订单
+            </button>
+            <button class="tk-link-btn" type="button" data-action="refund" hidden>
+              申请退票
             </button>
           </div>
         </div>

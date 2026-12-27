@@ -3,7 +3,6 @@ package com.gridticket.auth;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gridticket.common.ErrorCode;
 import com.gridticket.common.Result;
-import com.gridticket.common.TraceId;
 import com.gridticket.domain.ChannelApp;
 import com.gridticket.redis.RedisKeys;
 import com.gridticket.service.ChannelAppService;
@@ -20,7 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
-import java.util.UUID;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -46,7 +44,6 @@ public class ChannelSignInterceptor implements HandlerInterceptor {
     public boolean preHandle(
             HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
-        TraceId.set(UUID.randomUUID().toString().replace("-", "").substring(0, 12));
         HttpServletRequest wrapped = request;
         byte[] bodyBytes;
         if (request instanceof CachedBodyRequestWrapper cached) {

@@ -54,6 +54,24 @@
             正在加载座位图…
           </div>
           <div id="mapContent" hidden>
+            <section class="tk-assistant" id="seatAssistant" aria-labelledby="assistantTitle">
+              <h3 id="assistantTitle">一起坐</h3>
+              <div class="tk-assistant-controls">
+                <label>同行人数<select id="partySize">
+                  <option value="1">1 人</option><option value="2" selected>2 人</option>
+                  <option value="3">3 人</option><option value="4">4 人</option>
+                  <option value="5">5 人</option><option value="6">6 人</option>
+                </select></label>
+                <label>优先区域<select id="seatZone">
+                  <option value="FRONT">前区</option><option value="MIDDLE" selected>中区</option>
+                  <option value="REAR">后区</option>
+                </select></label>
+                <button type="button" class="btn btn-outline" id="suggestSeats">推荐连座</button>
+              </div>
+              <p class="tk-help" id="suggestion" role="status"></p>
+              <button type="button" id="joinWaitlist" class="btn btn-gold" hidden>加入候补，接受自动留座</button>
+              <a class="tk-show-link" id="waitlistLink" href="/orders.html" hidden>查看我的候补与订单 →</a>
+            </section>
             <div class="tk-screen"><span>银幕中央</span></div>
             <div class="tk-scroll-hint" id="scrollHint" hidden>
               左右滑动查看全部座位 <span aria-hidden="true">↔</span>
@@ -69,7 +87,7 @@
                 class="tk-hall"
                 id="hall"
                 role="group"
-                aria-label="选择座位，每笔订单最多 6 座"
+                aria-label="选择座位，每笔订单最多 6 座且必须相邻连续"
               ></div>
             </div>
             <div class="tk-legend">
@@ -94,9 +112,6 @@
               </div>
               <div class="tk-kv">
                 <span>单张票价</span><strong id="unitPrice">—</strong>
-              </div>
-              <div class="tk-kv">
-                <span>购票资格</span><strong id="tokenState">待领取</strong>
               </div>
               <div class="tk-pick-title">
                 <span>已选座位</span><span><b id="pickCount">0</b> / 6</span>
@@ -135,6 +150,14 @@
                 hidden
               >
                 取消订单
+              </button>
+              <button
+                class="btn btn-outline"
+                id="refundBtn"
+                type="button"
+                hidden
+              >
+                申请退票
               </button>
             </div>
             <p class="tk-help" id="purchaseHint"></p>

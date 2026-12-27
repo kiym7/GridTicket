@@ -34,10 +34,10 @@
     const line = card.querySelector('[data-role="time"]');
     line.textContent = timeLabel(order);
     line.hidden = !line.textContent;
-    if (order.status === "PENDING_PAY") {
-      for (const button of card.querySelectorAll("[data-action]"))
-        button.disabled = !!busyOrder || remaining(order) === 0;
-    }
+    for (const button of card.querySelectorAll("[data-action]"))
+      button.disabled =
+        !!busyOrder ||
+        (order.status === "PENDING_PAY" && remaining(order) === 0);
   }
 
   function makeCard(order) {
@@ -55,7 +55,15 @@
       "aria-label",
       "查看场次 " + order.screeningId + " 的座位图",
     );
-    field("actions").hidden = order.status !== "PENDING_PAY";
+    const actions = field("actions");
+    actions.hidden =
+      order.status !== "PENDING_PAY" && order.status !== "PAID";
+    actions.querySelector('[data-action="pay"]').hidden =
+      order.status !== "PENDING_PAY";
+    actions.querySelector('[data-action="cancel"]').hidden =
+      order.status !== "PENDING_PAY";
+    actions.querySelector('[data-action="refund"]').hidden =
+      order.status !== "PAID";
     tickCard(card, order);
     return card;
   }
@@ -147,8 +155,18 @@
   }
 
   async function change(order, action) {
-    if (busyOrder || order.status !== "PENDING_PAY" || !remaining(order))
+    if (busyOrder) return;
+    if (action === "refund") {
+      if (order.status !== "PAID") return;
+      if (
+        !window.confirm(
+          "退票规则：开场前 24 小时以上免手续费，2–24 小时收 10%，2 小时内收 20%，开场后不可退。确认申请退票？",
+        )
+      )
+        return;
+    } else if (order.status !== "PENDING_PAY" || !remaining(order)) {
       return;
+    }
     const version = ++requestVersion;
     busyOrder = order.orderNo;
     reading = false;
@@ -159,14 +177,28 @@
         "/api/order/" + encodeURIComponent(order.orderNo) + "/" + action,
       );
       if (version !== requestVersion) return;
-      const updated = withDeadline(result);
-      orders = orders.map((o) => (o.orderNo === updated.orderNo ? updated : o));
-      GT.toast("订单状态已更新");
+      if (action === "refund") {
+        GT.toast(
+          "已退款 ¥" +
+            Number(result.refundAmount).toFixed(2) +
+            "（手续费 ¥" +
+            Number(result.fee).toFixed(2) +
+            "）",
+        );
+      } else {
+        const updated = withDeadline(result);
+        orders = orders.map((o) => (o.orderNo === updated.orderNo ? updated : o));
+        GT.toast("订单状态已更新");
+      }
     } catch (error) {
       if (version !== requestVersion) return;
-      GT.toast(
-        (action === "pay" ? "支付未完成。" : "取消未完成。") + error.message,
-      );
+      const fail =
+        action === "refund"
+          ? "退票未完成。"
+          : action === "pay"
+            ? "支付未完成。"
+            : "取消未完成。";
+      GT.toast(fail + error.message);
     } finally {
       if (version === requestVersion) {
         busyOrder = null;

@@ -29,7 +29,7 @@
     header.querySelector("nav").append(currentPage);
   }
   document.getElementById("siteFooter").innerHTML =
-    `<div class="container foot-inner">${brand}<span>影院选座与购票</span><a href="/ops.html">Redis 运维面板 ↗</a></div>`;
+    `<div class="container foot-inner">${brand}<span>影院选座与购票</span><a href="/ops.html">票务运维面板 ↗</a></div>`;
   document.querySelectorAll("[data-icon]").forEach((el) => {
     el.innerHTML = icon(el.dataset.icon);
   });

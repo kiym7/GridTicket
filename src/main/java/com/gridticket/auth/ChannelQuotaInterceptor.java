@@ -5,8 +5,8 @@ import com.gridticket.common.ErrorCode;
 import com.gridticket.common.Result;
 import com.gridticket.domain.ChannelApp;
 import com.gridticket.redis.RedisKeys;
-import com.gridticket.redis.SeatOps;
 import com.gridticket.service.MetricsService;
+import com.gridticket.service.RedisRateLimiter;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -18,17 +18,15 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import java.nio.charset.StandardCharsets;
 
 @Component
-public class RateLimitInterceptor implements HandlerInterceptor {
+public class ChannelQuotaInterceptor implements HandlerInterceptor {
 
-    private static final int USER_CAPACITY = 20;
-    private static final int USER_RATE = 20;
-
-    private final SeatOps seatOps;
+    private final RedisRateLimiter rateLimiter;
     private final ObjectMapper mapper;
     private final MetricsService metrics;
 
-    public RateLimitInterceptor(SeatOps seatOps, ObjectMapper mapper, MetricsService metrics) {
-        this.seatOps = seatOps;
+    public ChannelQuotaInterceptor(
+            RedisRateLimiter rateLimiter, ObjectMapper mapper, MetricsService metrics) {
+        this.rateLimiter = rateLimiter;
         this.mapper = mapper;
         this.metrics = metrics;
     }
@@ -37,35 +35,27 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     public boolean preHandle(
             HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
-        String bucketKey;
-        int capacity;
-        int rate;
         ChannelApp channel = (ChannelApp) request.getAttribute(ChannelSignInterceptor.ATTR_CHANNEL);
-        if (channel != null) {
-            bucketKey = RedisKeys.channelBucket(channel.getAppKey());
-            capacity = channel.getQuotaPerSec();
-            rate = channel.getQuotaPerSec();
-        } else {
-            Long userId = UserHolder.get();
-            bucketKey =
-                    userId != null
-                            ? RedisKeys.userBucket(userId)
-                            : RedisKeys.userBucket(-Math.abs(request.getRemoteAddr().hashCode()));
-            capacity = USER_CAPACITY;
-            rate = USER_RATE;
+        if (channel == null) {
+            return true;
         }
-        long[] res = seatOps.tryAcquire(bucketKey, capacity, rate);
-        response.setHeader("X-RateLimit-Remaining", String.valueOf(res[1]));
-        if (res[0] != 1L) {
-            metrics.rateLimited();
+        int quota = channel.getQuotaPerSec() == null ? 50 : Math.max(1, channel.getQuotaPerSec());
+        RedisRateLimiter.Result result =
+                rateLimiter.tryAcquire(RedisKeys.channelQuota(channel.getAppKey()), quota, 1000);
+        response.setHeader(
+                "X-RateLimit-Remaining",
+                String.valueOf(result.allowed() ? Math.max(0, result.remaining()) : 0));
+        if (!result.allowed()) {
+            metrics.quotaRejected();
             response.setStatus(429);
-            response.setHeader("Retry-After", "1");
+            long retrySeconds = Math.max(1, (result.retryAfterMs() + 999) / 1000);
+            response.setHeader("Retry-After", String.valueOf(retrySeconds));
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.getWriter()
                     .write(
                             mapper.writeValueAsString(
-                                    Result.fail(ErrorCode.RATE_LIMITED, "请求过于频繁,请稍后再试")));
+                                    Result.fail(ErrorCode.RATE_LIMITED, "渠道配额已用完，请稍后再试")));
             return false;
         }
         return true;

@@ -9,10 +9,13 @@ import com.gridticket.dto.SeatMapVO;
 import com.gridticket.mapper.HallMapper;
 import com.gridticket.mapper.MovieMapper;
 import com.gridticket.mapper.ScreeningMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.gridticket.redis.SeatOps;
 
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
@@ -26,6 +29,12 @@ public class ScreeningService {
     private final MovieMapper movieMapper;
     private final ScreeningCacheService cache;
     private final SeatOps seatOps;
+    private final Cache<Long, List<Movie>> movieListCache =
+            Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(60)).maximumSize(4).build();
+    private final Cache<Long, List<ScreeningMeta>> movieScreeningCache =
+            Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(30)).maximumSize(200).build();
+    private final Cache<Long, List<ScreeningMeta>> cinemaScreeningCache =
+            Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(30)).maximumSize(200).build();
 
     public ScreeningService(
             ScreeningMapper screeningMapper,
@@ -57,10 +66,22 @@ public class ScreeningService {
     }
 
     public List<Movie> listMovies() {
-        return movieMapper.selectList(Wrappers.<Movie>lambdaQuery().orderByAsc(Movie::getId));
+        return movieListCache.get(
+                0L,
+                key ->
+                        movieMapper.selectList(
+                                Wrappers.<Movie>lambdaQuery().orderByAsc(Movie::getId)));
     }
 
     public List<ScreeningMeta> listByMovie(long movieId) {
+        return movieScreeningCache.get(movieId, this::loadByMovie);
+    }
+
+    public List<ScreeningMeta> listByCinema(long cinemaId) {
+        return cinemaScreeningCache.get(cinemaId, this::loadByCinema);
+    }
+
+    private List<ScreeningMeta> loadByMovie(long movieId) {
         List<Screening> list =
                 screeningMapper.selectList(
                         Wrappers.<Screening>lambdaQuery()
@@ -69,7 +90,7 @@ public class ScreeningService {
         return toMetas(list);
     }
 
-    public List<ScreeningMeta> listByCinema(long cinemaId) {
+    private List<ScreeningMeta> loadByCinema(long cinemaId) {
         List<Hall> halls =
                 hallMapper.selectList(Wrappers.<Hall>lambdaQuery().eq(Hall::getCinemaId, cinemaId));
         if (halls.isEmpty()) {

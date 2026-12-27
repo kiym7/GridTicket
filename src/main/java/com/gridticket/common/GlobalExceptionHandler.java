@@ -18,10 +18,12 @@ public class GlobalExceptionHandler {
         ErrorCode ec = e.getErrorCode();
         HttpStatus status =
                 switch (ec) {
-                    case SEAT_OCCUPIED, ORDER_STATUS_INVALID -> HttpStatus.CONFLICT;
-                    case NO_TICKET_TOKEN, SIGN_INVALID -> HttpStatus.FORBIDDEN;
+                    case SEAT_OCCUPIED, ORDER_STATUS_INVALID, IDEMPOTENCY_CONFLICT ->
+                            HttpStatus.CONFLICT;
+                    case SIGN_INVALID -> HttpStatus.FORBIDDEN;
                     case ORDER_NOT_FOUND, SCREENING_NOT_FOUND -> HttpStatus.NOT_FOUND;
                     case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
+                    case INTERNAL -> HttpStatus.INTERNAL_SERVER_ERROR;
                     default -> HttpStatus.BAD_REQUEST;
                 };
         return ResponseEntity.status(status).body(Result.fail(ec, e.getMessage()));

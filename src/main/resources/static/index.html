@@ -111,37 +111,27 @@
         </div>
         <form id="geoForm" class="geo-form" hidden>
           <label
-            >经度<input
-              id="lng"
-              type="number"
-              step="any"
-              required
-              min="-180"
-              max="180"
-              value="116.32"
-          /></label>
+            >选择位置<select id="area">
+              <option value="center" selected>北京市中心</option>
+              <option value="zgc">中关村</option>
+              <option value="guomao">国贸</option>
+              <option value="wangjing">望京</option>
+            </select></label
+          >
           <label
-            >纬度<input
-              id="lat"
-              type="number"
-              step="any"
-              required
-              min="-85"
-              max="85"
-              value="39.98"
-          /></label>
-          <label
-            >半径（公里）<input
-              id="radius"
-              type="number"
-              step="any"
-              min="0.01"
-              max="200"
-              value="50"
-              required
-          /></label>
-          <button class="btn btn-gold" type="submit">查找影院</button>
+            >搜索半径<select id="radius">
+              <option value="5">5 公里内</option>
+              <option value="10">10 公里内</option>
+              <option value="20">20 公里内</option>
+              <option value="50" selected>50 公里内</option>
+              <option value="100">100 公里内</option>
+            </select></label
+          >
+          <button class="btn btn-gold" type="submit">查找附近影院</button>
         </form>
+        <p id="cinemaLocation" class="geo-note" role="status">
+          当前位置：北京市中心，按距离显示附近影院
+        </p>
         <div id="cinemaCards" class="cinema-cards" aria-live="polite"></div>
       </section>
     </main>

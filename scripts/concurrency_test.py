@@ -22,7 +22,7 @@ APP_KEY = "demo-app-key"
 APP_SECRET = "demo-app-secret-please-change"
 THREADS = int(sys.argv[1]) if len(sys.argv) > 1 else 50
 
-SCREENING = 1
+SCREENING = int(os.getenv("GRIDTICKET_TEST_SCREENING", "1"))
 
 
 def call(method, path, body=None, headers=None):

@@ -380,14 +380,20 @@
   font-size: 12px;
   color: var(--muted);
 }
-.geo-form input {
+.geo-form input,
+.geo-form select {
   display: block;
-  width: 112px;
+  width: 132px;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 6px 9px;
+}
+.geo-note {
+  margin: -8px 0 16px;
+  color: var(--muted);
+  font-size: 12px;
 }
 .cinema-cards {
   display: grid;

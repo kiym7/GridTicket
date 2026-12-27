@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101112" />
-    <title>Redis 运维面板 · GridTicket</title>
+    <title>票务运维面板 · GridTicket</title>
     <link rel="stylesheet" href="/cinema.css" />
     <link rel="stylesheet" href="/ops.css" />
     <script defer src="/cinema.js"></script>
@@ -16,8 +16,8 @@
       <a href="/" class="back-link">← 返回电影首页</a>
       <div class="ops-title">
         <div>
-          <h1>Redis 运维面板</h1>
-          <p>查看购票服务的累计指标，核对座位数据并测试限流效果。</p>
+          <h1>票务运维面板</h1>
+          <p>查看业务计数器、核对座位数据，以及退款、渠道回调和账务汇总。</p>
         </div>
         <div class="redis-layers" aria-hidden="true"><i></i><i></i><i></i></div>
       </div>
@@ -44,6 +44,9 @@
             <button id="runReconcile" class="btn btn-gold" type="button">
               执行一次对账
             </button>
+            <button id="openDiffs" class="btn btn-outline" type="button">
+              查看最近差异
+            </button>
             <details>
               <summary>修复规则</summary>
               <p>
@@ -52,83 +55,185 @@
             </details>
           </div>
           <p id="reconcileResult" class="feedback" role="status" hidden></p>
-          <div class="diff-heading">
-            <h3>最近差异</h3>
-            <button id="refreshDiffs" class="text-btn" type="button">
-              刷新记录
-            </button>
-          </div>
-          <div
-            class="table-scroll"
-            role="region"
-            aria-label="最近 30 条差异记录"
-            tabindex="0"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">时间</th>
-                  <th scope="col">场次</th>
-                  <th scope="col">订单</th>
-                  <th scope="col">类型</th>
-                  <th scope="col">状态</th>
-                  <th scope="col">详情</th>
-                </tr>
-              </thead>
-              <tbody id="diffs"></tbody>
-            </table>
-          </div>
-          <p class="table-note" id="diffNote" role="status">
-            正在读取差异记录…
-          </p>
+          <p class="table-note">差异明细已收起，点击「查看最近差异」在弹窗中查看。</p>
         </section>
-        <section class="ops-panel bucket-panel" aria-labelledby="bucketHeading">
+        <section class="ops-panel" aria-labelledby="refundHeading">
           <div class="panel-heading">
-            <h2 id="bucketHeading">令牌桶演示</h2>
-            <p>向独立演示桶连续发起请求，观察放行和拒绝的数量。</p>
+            <h2 id="refundHeading">退款与渠道回调</h2>
+            <p>查看当日账务汇总、最近退款流水、渠道回调任务，以及独立渠道模拟器状态、回调和本地订单。</p>
           </div>
-          <form id="rateForm">
-            <div class="inputs">
-              <label for="n"
-                >请求数<input
-                  type="number"
-                  id="n"
-                  name="n"
-                  min="1"
-                  max="2000"
-                  step="1"
-                  required
-                  value="100"
-              /></label>
-              <label for="cap"
-                >桶容量<input
-                  type="number"
-                  id="cap"
-                  name="capacity"
-                  min="1"
-                  max="500"
-                  step="1"
-                  required
-                  value="20"
-              /></label>
-            </div>
-            <p class="rate-hint">每秒补充的令牌数与桶容量相同。</p>
-            <button class="btn btn-gold" id="runRateLimit" type="submit">
-              运行演示 <span data-icon="arrow"></span>
+          <div class="reconcile-controls">
+            <button id="refreshFinance" class="btn btn-gold" type="button">
+              刷新退款与回调
             </button>
-          </form>
-          <div id="rateResult" class="bucket-output" hidden>
-            <h3>本轮结果</h3>
-            <p id="rateCounts" role="status"></p>
-            <div class="ratio-track" aria-hidden="true">
-              <span id="allowedBar"></span>
-            </div>
-            <small id="rateDetails"></small>
+            <button id="openRefunds" class="btn btn-outline" type="button">
+              最近退款
+            </button>
+            <button id="openNotifyTasks" class="btn btn-outline" type="button">
+              渠道回调任务
+            </button>
+            <button id="openSim" class="btn btn-outline" type="button">
+              渠道模拟器
+            </button>
+            <button id="openReleases" class="btn btn-outline" type="button">
+              座位释放任务
+            </button>
           </div>
-          <p id="rateError" class="error" role="alert" hidden></p>
+          <p id="financeSummary" class="feedback" role="status">
+            正在读取账务汇总…
+          </p>
+          <p id="financeError" class="error" role="alert" hidden></p>
+          <div class="diff-heading"><h3>独立渠道模拟器 OTA_SIM</h3></div>
+          <p id="simStatus" class="feedback" role="status">正在检查渠道模拟器…</p>
+          <p class="table-note">回调、本地订单、退款流水和释放任务已收起到弹窗中。</p>
         </section>
       </div>
+
+    <dialog id="diffsDialog" class="ops-dialog" aria-labelledby="diffsDialogTitle">
+      <div class="ops-dialog-head">
+        <h2 id="diffsDialogTitle">最近差异</h2>
+        <div class="ops-dialog-actions">
+          <button id="refreshDiffs" class="text-btn" type="button">刷新记录</button>
+          <button class="ops-dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
+        </div>
+      </div>
+      <div class="ops-dialog-body">
+        <div class="table-scroll" role="region" aria-label="最近 30 条差异记录" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">时间</th>
+                <th scope="col">场次</th>
+                <th scope="col">订单</th>
+                <th scope="col">类型</th>
+                <th scope="col">状态</th>
+                <th scope="col">详情</th>
+              </tr>
+            </thead>
+            <tbody id="diffs"></tbody>
+          </table>
+        </div>
+        <p class="table-note" id="diffNote" role="status">正在读取差异记录…</p>
+      </div>
+    </dialog>
+
+    <dialog id="refundsDialog" class="ops-dialog" aria-labelledby="refundsDialogTitle">
+      <div class="ops-dialog-head">
+        <h2 id="refundsDialogTitle">最近退款</h2>
+        <div class="ops-dialog-actions">
+          <button class="ops-dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
+        </div>
+      </div>
+      <div class="ops-dialog-body">
+        <div class="table-scroll" role="region" aria-label="最近退款流水" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">时间</th>
+                <th scope="col">退款单号</th>
+                <th scope="col">订单号</th>
+                <th scope="col">退款金额</th>
+                <th scope="col">手续费</th>
+              </tr>
+            </thead>
+            <tbody id="refunds"></tbody>
+          </table>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="notifyDialog" class="ops-dialog" aria-labelledby="notifyDialogTitle">
+      <div class="ops-dialog-head">
+        <h2 id="notifyDialogTitle">渠道回调任务</h2>
+        <div class="ops-dialog-actions">
+          <button class="ops-dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
+        </div>
+      </div>
+      <div class="ops-dialog-body">
+        <div class="table-scroll" role="region" aria-label="最近渠道回调任务" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">事件</th>
+                <th scope="col">订单号</th>
+                <th scope="col">状态</th>
+                <th scope="col">尝试</th>
+                <th scope="col">错误</th>
+              </tr>
+            </thead>
+            <tbody id="notifyTasks"></tbody>
+          </table>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="simDialog" class="ops-dialog" aria-labelledby="simDialogTitle">
+      <div class="ops-dialog-head">
+        <h2 id="simDialogTitle">渠道模拟器记录</h2>
+        <div class="ops-dialog-actions">
+          <button class="ops-dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
+        </div>
+      </div>
+      <div class="ops-dialog-body">
+        <h3>模拟器已接收回调</h3>
+        <div class="table-scroll" role="region" aria-label="独立渠道模拟器已接收的回调事件" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">事件</th>
+                <th scope="col">类型</th>
+                <th scope="col">订单号</th>
+                <th scope="col">退款金额</th>
+                <th scope="col">接收时间</th>
+              </tr>
+            </thead>
+            <tbody id="simCallbacks"></tbody>
+          </table>
+        </div>
+        <h3>模拟器本地订单</h3>
+        <div class="table-scroll" role="region" aria-label="独立渠道模拟器本地订单" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">订单号</th>
+                <th scope="col">状态</th>
+                <th scope="col">场次</th>
+                <th scope="col">金额</th>
+                <th scope="col">退款金额</th>
+              </tr>
+            </thead>
+            <tbody id="simOrders"></tbody>
+          </table>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="releaseDialog" class="ops-dialog" aria-labelledby="releaseDialogTitle">
+      <div class="ops-dialog-head">
+        <h2 id="releaseDialogTitle">座位释放任务</h2>
+        <div class="ops-dialog-actions">
+          <button class="ops-dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
+        </div>
+      </div>
+      <div class="ops-dialog-body">
+        <div class="table-scroll" role="region" aria-label="最近座位释放任务" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">订单号</th>
+                <th scope="col">原因</th>
+                <th scope="col">尝试</th>
+                <th scope="col">状态</th>
+                <th scope="col">错误</th>
+              </tr>
+            </thead>
+            <tbody id="releaseTasks"></tbody>
+          </table>
+        </div>
+      </div>
+    </dialog>
     </main>
+
     <footer id="siteFooter"></footer>
   </body>
 </html>

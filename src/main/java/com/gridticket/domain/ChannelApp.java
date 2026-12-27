@@ -16,5 +16,6 @@ public class ChannelApp {
     private String appKey;
     private String appSecret;
     private Integer quotaPerSec;
+    private String notifyUrl;
     private Integer status;
 }

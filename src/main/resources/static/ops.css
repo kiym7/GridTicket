@@ -344,3 +344,71 @@
     gap: 14px;
   }
 }
+
+
+.ops-dialog {
+  width: min(1100px, calc(100vw - 32px));
+  max-height: min(82vh, 820px);
+  padding: 0;
+  border: 1px solid #454446;
+  border-radius: 14px;
+  background: #1c1c1e;
+  color: var(--ink);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.6);
+  overflow: hidden;
+}
+.ops-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ops-dialog::backdrop {
+  background: rgb(0 0 0 / 0.72);
+}
+.ops-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.ops-dialog-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.ops-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ops-dialog-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ops-dialog-close:hover {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.ops-dialog-body {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 22px 22px;
+  overflow: auto;
+}
+.ops-dialog .table-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.ops-dialog-body h3 {
+  margin: 18px 0 10px;
+}
+.ops-dialog-body h3:first-child {
+  margin-top: 0;
+}

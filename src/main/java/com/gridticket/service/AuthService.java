@@ -48,8 +48,8 @@ public class AuthService {
         Map<String, String> hash = new HashMap<>();
         hash.put("userId", String.valueOf(user.getId()));
         hash.put("phone", phone);
-        redis.opsForHash().putAll(RedisKeys.loginToken(token), hash);
-        redis.expire(RedisKeys.loginToken(token), TOKEN_TTL);
+        redis.opsForHash().putAll(RedisKeys.authSession(token), hash);
+        redis.expire(RedisKeys.authSession(token), TOKEN_TTL);
 
         Map<String, Object> result = new HashMap<>();
         result.put("token", token);

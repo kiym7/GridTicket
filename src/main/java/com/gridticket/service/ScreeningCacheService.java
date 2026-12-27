@@ -1,6 +1,9 @@
 package com.gridticket.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.gridticket.common.BizException;
 import com.gridticket.common.ErrorCode;
 import com.gridticket.domain.Hall;
@@ -14,19 +17,19 @@ import com.gridticket.redis.RedisKeys;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.util.concurrent.Executor;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Screening meta cache: logical expiry + null cache + rebuild lock (double check). The seat bitmap
- * itself is NOT cached: it must stay real-time.
+ * Screening meta cache: local Caffeine + Redis cache-aside. The seat bitmap itself is NOT cached:
+ * it must stay real-time. Concurrent reloads inside one JVM are coalesced by screeningId.
  */
 @Slf4j
 @Service
@@ -34,132 +37,170 @@ public class ScreeningCacheService {
 
     private final StringRedisTemplate redis;
     private final ObjectMapper om;
-    private final RedissonClient redisson;
     private final ScreeningMapper screeningMapper;
     private final HallMapper hallMapper;
     private final MovieMapper movieMapper;
-    private final Executor cacheRebuildExecutor;
-
-    @Value("${gridticket.cache.screening-ttl-seconds:1800}")
-    private long logicalTtlSeconds;
-
-    @Value("${gridticket.cache.null-ttl-seconds:120}")
-    private long nullTtlSeconds;
+    private final Cache<Long, ScreeningMeta> localCache;
+    private final ConcurrentHashMap<Long, CompletableFuture<ScreeningMeta>> inflight =
+            new ConcurrentHashMap<>();
+    private final long redisTtlSeconds;
+    private final long nullTtlSeconds;
 
     public ScreeningCacheService(
             StringRedisTemplate redis,
             ObjectMapper om,
-            RedissonClient redisson,
             ScreeningMapper screeningMapper,
             HallMapper hallMapper,
             MovieMapper movieMapper,
-            Executor cacheRebuildExecutor) {
+            @Value("${gridticket.cache.local-ttl-seconds:60}") long localTtlSeconds,
+            @Value("${gridticket.cache.local-max-size:5000}") long localMaxSize,
+            @Value("${gridticket.cache.screening-ttl-seconds:1800}") long redisTtlSeconds,
+            @Value("${gridticket.cache.null-ttl-seconds:120}") long nullTtlSeconds) {
         this.redis = redis;
         this.om = om;
-        this.redisson = redisson;
         this.screeningMapper = screeningMapper;
         this.hallMapper = hallMapper;
         this.movieMapper = movieMapper;
-        this.cacheRebuildExecutor = cacheRebuildExecutor;
+        this.redisTtlSeconds = redisTtlSeconds;
+        this.nullTtlSeconds = nullTtlSeconds;
+        this.localCache =
+                Caffeine.newBuilder()
+                        .expireAfterWrite(Duration.ofSeconds(localTtlSeconds))
+                        .maximumSize(localMaxSize)
+                        .build();
     }
 
     public ScreeningMeta getMeta(long screeningId) {
-        String key = RedisKeys.screeningMeta(screeningId);
-        String json = redis.opsForValue().get(key);
-        if (json != null) {
-            try {
-                Envelope env = om.readValue(json, Envelope.class);
-                if (env.expireAt > System.currentTimeMillis()) {
-                    return env.data;
-                }
-                asyncRebuild(screeningId, key);
-                return env.data;
-            } catch (Exception e) {
-                log.warn("bad screening cache json, key={}", key, e);
-            }
+        ScreeningMeta local = localCache.getIfPresent(screeningId);
+        if (local != null) {
+            return local;
         }
-        if (Boolean.TRUE.equals(redis.hasKey(RedisKeys.screeningNull(screeningId)))) {
+        ScreeningMeta cached = readRedis(screeningId);
+        if (cached != null) {
+            localCache.put(screeningId, cached);
+            return cached;
+        }
+        if (isNullCached(screeningId)) {
             throw new BizException(ErrorCode.SCREENING_NOT_FOUND);
         }
-        return loadWithLock(screeningId, key);
+        return loadWithSingleFlight(screeningId);
     }
 
-    private ScreeningMeta loadWithLock(long screeningId, String key) {
-        RLock lock = redisson.getLock(RedisKeys.cacheLock(key));
-        boolean locked = false;
+    private ScreeningMeta readRedis(long screeningId) {
         try {
-            locked = lock.tryLock(2, 5, TimeUnit.SECONDS);
-            if (!locked) {
-                String json = redis.opsForValue().get(key);
-                if (json != null) {
-                    Envelope env = om.readValue(json, Envelope.class);
-                    return env.data;
-                }
-                throw new BizException(ErrorCode.SCREENING_NOT_FOUND, "场次缓存正在重建,请重试");
+            String json = redis.opsForValue().get(RedisKeys.screeningMeta(screeningId));
+            if (json == null) {
+                return null;
             }
-            // double check
-            String again = redis.opsForValue().get(key);
-            if (again != null) {
-                return om.readValue(again, Envelope.class).data;
+            JsonNode node = om.readTree(json);
+            if (node == null || !node.isObject()) {
+                return invalidateCache(screeningId);
             }
-            ScreeningMeta meta = loadFromDb(screeningId);
-            if (meta == null) {
-                redis.opsForValue()
-                        .set(
-                                RedisKeys.screeningNull(screeningId),
-                                "1",
-                                Duration.ofSeconds(nullTtlSeconds));
-                throw new BizException(ErrorCode.SCREENING_NOT_FOUND);
+            // Old logical-expiry cache wrote {"data": ..., "expireAt": ...}. Treat it as a miss
+            // instead of trying to deserialize the wrapper as ScreeningMeta.
+            if (node.has("data") || node.has("expireAt")) {
+                return invalidateCache(screeningId);
             }
-            writeCache(key, meta);
+            ScreeningMeta meta = om.treeToValue(node, ScreeningMeta.class);
+            if (meta == null
+                    || meta.getScreeningId() == null
+                    || meta.getScreeningId() != screeningId
+                    || meta.getRows() == null
+                    || meta.getCols() == null
+                    || meta.getStatus() == null
+                    || meta.getStartTime() == null) {
+                return invalidateCache(screeningId);
+            }
             return meta;
-        } catch (BizException e) {
-            throw e;
         } catch (Exception e) {
-            throw new BizException(ErrorCode.INTERNAL, "场次查询失败");
-        } finally {
-            if (locked && lock.isHeldByCurrentThread()) {
-                lock.unlock();
+            log.warn("read screening cache failed, screeningId={}", screeningId, e);
+            return invalidateCache(screeningId);
+        }
+    }
+
+    private ScreeningMeta invalidateCache(long screeningId) {
+        try {
+            redis.delete(RedisKeys.screeningMeta(screeningId));
+        } catch (Exception e) {
+            log.warn("delete invalid screening cache failed, screeningId={}", screeningId, e);
+        }
+        return null;
+    }
+
+    private boolean isNullCached(long screeningId) {
+        try {
+            return Boolean.TRUE.equals(redis.hasKey(RedisKeys.screeningNull(screeningId)));
+        } catch (Exception e) {
+            log.warn("read screening null cache failed, screeningId={}", screeningId, e);
+            return false;
+        }
+    }
+
+    private ScreeningMeta loadWithSingleFlight(long screeningId) {
+        CompletableFuture<ScreeningMeta> mine = new CompletableFuture<>();
+        CompletableFuture<ScreeningMeta> existing = inflight.putIfAbsent(screeningId, mine);
+        if (existing != null) {
+            try {
+                return existing.join();
+            } catch (CompletionException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException re) {
+                    throw re;
+                }
+                throw new BizException(ErrorCode.INTERNAL, "场次查询失败");
             }
         }
-    }
-
-    private void asyncRebuild(long screeningId, String key) {
-        RLock lock = redisson.getLock(RedisKeys.cacheLock(key));
-        boolean locked;
         try {
-            // leaseTime is used on purpose: the lock is released by expiry (a Redisson lock is
-            // thread-bound
-            // and cannot be unlocked from the async rebuild thread).
-            locked = lock.tryLock(0, 3, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return;
+            ScreeningMeta meta = loadAndCache(screeningId);
+            mine.complete(meta);
+            return meta;
+        } catch (RuntimeException e) {
+            mine.completeExceptionally(e);
+            throw e;
+        } finally {
+            inflight.remove(screeningId, mine);
         }
-        if (!locked) {
-            return;
-        }
-        cacheRebuildExecutor.execute(
-                () -> {
-                    try {
-                        ScreeningMeta meta = loadFromDb(screeningId);
-                        if (meta != null) {
-                            writeCache(key, meta);
-                        }
-                    } catch (Exception e) {
-                        log.warn("async rebuild failed, screeningId={}", screeningId, e);
-                    }
-                });
     }
 
-    private void writeCache(String key, ScreeningMeta meta) throws Exception {
-        Envelope env = new Envelope();
-        env.data = meta;
-        env.expireAt = System.currentTimeMillis() + logicalTtlSeconds * 1000L;
-        // physical TTL = 2x logical TTL, so an expired envelope is still readable for
-        // stale-while-revalidate
-        redis.opsForValue()
-                .set(key, om.writeValueAsString(env), Duration.ofSeconds(logicalTtlSeconds * 2));
+    private ScreeningMeta loadAndCache(long screeningId) {
+        ScreeningMeta meta = loadFromDb(screeningId);
+        if (meta == null) {
+            writeNullCache(screeningId);
+            throw new BizException(ErrorCode.SCREENING_NOT_FOUND);
+        }
+        localCache.put(screeningId, meta);
+        writeRedis(screeningId, meta);
+        return meta;
+    }
+
+    private void writeRedis(long screeningId, ScreeningMeta meta) {
+        try {
+            long jitter = Math.round(redisTtlSeconds * 0.1);
+            long ttl =
+                    Math.max(
+                            60,
+                            redisTtlSeconds
+                                    + ThreadLocalRandom.current().nextLong(-jitter, jitter + 1));
+            redis.opsForValue()
+                    .set(
+                            RedisKeys.screeningMeta(screeningId),
+                            om.writeValueAsString(meta),
+                            Duration.ofSeconds(ttl));
+        } catch (Exception e) {
+            log.warn("write screening cache failed, screeningId={}", screeningId, e);
+        }
+    }
+
+    private void writeNullCache(long screeningId) {
+        try {
+            redis.opsForValue()
+                    .set(
+                            RedisKeys.screeningNull(screeningId),
+                            "1",
+                            Duration.ofSeconds(nullTtlSeconds));
+        } catch (Exception e) {
+            log.warn("write screening null cache failed, screeningId={}", screeningId, e);
+        }
     }
 
     private ScreeningMeta loadFromDb(long screeningId) {
@@ -183,10 +224,5 @@ public class ScreeningCacheService {
         meta.setEndTime(s.getEndTime());
         meta.setStatus(s.getStatus());
         return meta;
-    }
-
-    public static class Envelope {
-        public ScreeningMeta data;
-        public long expireAt;
     }
 }

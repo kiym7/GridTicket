@@ -1,4 +1,4 @@
-"""Ops tests: order auto-expire (ZSet delay queue) and three-way reconciliation.
+"""Ops tests: DB-driven order expiry, refund ledger, and three-way reconciliation.
 
 Uses demo data. For isolated runs, override GRIDTICKET_TEST_URL, GRIDTICKET_TEST_MYSQL
 and GRIDTICKET_TEST_REDIS to point at a separate app and its containers.
@@ -19,7 +19,7 @@ import uuid
 BASE = os.getenv("GRIDTICKET_TEST_URL", "http://localhost:8080").rstrip("/")
 APP_KEY = "demo-app-key"
 APP_SECRET = "demo-app-secret-please-change"
-SCREENING = 1
+SCREENING = int(os.getenv("GRIDTICKET_TEST_SCREENING", "1"))
 results = []
 
 
@@ -133,13 +133,6 @@ print("free offsets picked:", free)
 # ---------- 1) order auto-expire ----------
 s, b = call(
     "POST",
-    "/api/ticket/token",
-    {"screeningId": SCREENING},
-    {"Authorization": "Bearer " + tok},
-)
-assert s == 200, b
-s, b = call(
-    "POST",
     "/api/order",
     {
         "screeningId": SCREENING,
@@ -152,12 +145,11 @@ assert s == 200, b
 order_no = b["data"]["orderNo"]
 print("created order", order_no)
 
-# Move both the authoritative deadline and the queue wakeup into the past.
+# Move the authoritative deadline into the past; the DB poller handles the rest.
 mysql(
     "update ticket_order set expire_at=NOW()-INTERVAL 1 SECOND where order_no='%s'"
     % order_no
 )
-redis("ZADD", "order:expire", 1, order_no)
 time.sleep(3)
 s, b = call("GET", "/api/order/" + order_no, None, {"Authorization": "Bearer " + tok})
 ok(
@@ -167,6 +159,46 @@ ok(
 )
 after = occupied_offsets(seat_map(tok)["occupiedHex"])
 ok("expire released the seat", seat_a not in after, sorted(after)[:10])
+
+# ---------- 1b) refund ledger and finance summary ----------
+s, b = call(
+    "POST",
+    "/api/order",
+    {
+        "screeningId": SCREENING,
+        "seats": [to_rc(seat_a, cols)],
+        "requestId": uuid.uuid4().hex,
+    },
+    {"Authorization": "Bearer " + tok},
+)
+assert s == 200, (s, b)
+refund_order_no = b["data"]["orderNo"]
+s, b = call(
+    "POST", "/api/order/%s/pay" % refund_order_no, None, {"Authorization": "Bearer " + tok}
+)
+assert s == 200 and b["data"]["status"] == "PAID", (s, b)
+s, b = call(
+    "POST", "/api/order/%s/refund" % refund_order_no, {}, {"Authorization": "Bearer " + tok}
+)
+ok(
+    "paid order refunded",
+    s == 200 and b.get("data", {}).get("status") == "REFUNDED",
+    b.get("data"),
+)
+refund_row_count = mysql(
+    "select count(*) from refund_order where order_no='%s'" % refund_order_no
+)
+ok("refund ledger row written", refund_row_count == "1", refund_row_count)
+after = occupied_offsets(seat_map(tok)["occupiedHex"])
+ok("refund released the seat", seat_a not in after, sorted(after)[:10])
+s, b = call("GET", "/internal/finance/summary")
+ok(
+    "finance summary includes refund",
+    s == 200
+    and b.get("data", {}).get("refundCount", 0) >= 1
+    and "feeAmount" in b.get("data", {}),
+    b.get("data"),
+)
 
 # ---------- 2) reconcile: ORPHAN_SEAT (bitmap set, no order row) ----------
 body = {

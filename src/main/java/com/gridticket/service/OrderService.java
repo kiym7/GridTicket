@@ -5,35 +5,34 @@ import com.gridticket.common.BizException;
 import com.gridticket.common.ErrorCode;
 import com.gridticket.domain.LogAction;
 import com.gridticket.domain.OrderStatus;
+import com.gridticket.domain.RefundOrder;
 import com.gridticket.domain.SeatOccupyLog;
 import com.gridticket.domain.TicketOrder;
 import com.gridticket.dto.OrderCreateRequest;
 import com.gridticket.dto.OrderVO;
 import com.gridticket.dto.ScreeningMeta;
 import com.gridticket.dto.SeatRef;
+import com.gridticket.mapper.RefundOrderMapper;
 import com.gridticket.mapper.SeatOccupyLogMapper;
 import com.gridticket.mapper.TicketOrderMapper;
-import com.gridticket.redis.RedisKeys;
 import com.gridticket.redis.SeatOps;
 
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.redis.connection.RedisZSetCommands.ZAddArgs;
-import org.springframework.data.redis.core.RedisCallback;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.Arrays;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -47,9 +46,10 @@ public class OrderService {
     private final SeatOps seatOps;
     private final ScreeningCacheService screeningCache;
     private final TransactionTemplate txTemplate;
-    private final StringRedisTemplate redis;
+    private final RefundOrderMapper refundMapper;
     private final MetricsService metrics;
     private final SeatReleaseService releases;
+    private final TrafficGuard trafficGuard;
 
     @Value("${gridticket.order.expire-minutes:15}")
     private long expireMinutes;
@@ -60,17 +60,19 @@ public class OrderService {
             SeatOps seatOps,
             ScreeningCacheService screeningCache,
             TransactionTemplate txTemplate,
-            StringRedisTemplate redis,
+            RefundOrderMapper refundMapper,
             MetricsService metrics,
-            SeatReleaseService releases) {
+            SeatReleaseService releases,
+            TrafficGuard trafficGuard) {
         this.orderMapper = orderMapper;
         this.logMapper = logMapper;
         this.seatOps = seatOps;
         this.screeningCache = screeningCache;
         this.txTemplate = txTemplate;
-        this.redis = redis;
+        this.refundMapper = refundMapper;
         this.metrics = metrics;
         this.releases = releases;
+        this.trafficGuard = trafficGuard;
     }
 
     public OrderVO create(OrderCreateRequest req, Long userId, String channelCode) {
@@ -83,90 +85,128 @@ public class OrderService {
         if (req.getSeats().size() > MAX_SEATS_PER_ORDER) {
             throw new BizException(ErrorCode.BAD_REQUEST, "单次最多选 " + MAX_SEATS_PER_ORDER + " 个座位");
         }
-        if (req.getRequestId() != null) {
-            TicketOrder existing = findByRequestId(channelCode, req.getRequestId());
-            if (existing != null) {
-                return toVO(existing);
-            }
+        if (req.getScreeningId() == null) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "缺少场次");
         }
-        ScreeningMeta meta = screeningCache.getMeta(req.getScreeningId());
-        if (meta.getStatus() == null || meta.getStatus() != 1) {
-            throw new BizException(ErrorCode.ORDER_STATUS_INVALID, "场次不可售");
-        }
-        List<Integer> offsets = new ArrayList<>();
-        List<String> labels = new ArrayList<>();
-        for (SeatRef s : req.getSeats()) {
-            if (s.getRow() < 1
-                    || s.getRow() > meta.getRows()
-                    || s.getCol() < 1
-                    || s.getCol() > meta.getCols()) {
-                throw new BizException(
-                        ErrorCode.BAD_REQUEST, "座位坐标越界: " + s.getRow() + "-" + s.getCol());
-            }
-            int offset = (s.getRow() - 1) * meta.getCols() + (s.getCol() - 1);
-            if (offsets.contains(offset)) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "座位重复");
-            }
-            offsets.add(offset);
-            labels.add(s.getRow() + "排" + s.getCol() + "座");
-        }
-        int[] offsetArr = offsets.stream().mapToInt(Integer::intValue).toArray();
-
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expireAt = now.plusMinutes(expireMinutes);
-        long expireAtMillis = expireAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        String orderNo = "GT" + UUID.randomUUID().toString().replace("-", "");
-
-        long occupyResult =
-                seatOps.occupy(meta.getScreeningId(), orderNo, expireAtMillis, offsetArr);
-        if (occupyResult == 1) {
-            metrics.occupyConflict();
-            throw new BizException(ErrorCode.SEAT_OCCUPIED);
-        }
-        if (occupyResult != 0) {
-            throw new BizException(ErrorCode.INTERNAL, "座位锁定失败,请重试");
-        }
-
-        TicketOrder order = new TicketOrder();
-        order.setOrderNo(orderNo);
-        order.setScreeningId(meta.getScreeningId());
-        order.setUserId(userId);
-        order.setChannelCode(channelCode);
-        order.setSeatOffsets(
-                offsets.stream().map(String::valueOf).collect(Collectors.joining(",")));
-        order.setSeatLabels(String.join(",", labels));
-        order.setAmount(meta.getPrice().multiply(BigDecimal.valueOf(offsets.size())));
-        order.setStatus(OrderStatus.PENDING_PAY);
-        order.setExpireAt(expireAt);
-        order.setRequestId(req.getRequestId());
-        order.setCreateTime(now);
-        order.setUpdateTime(now);
-
+        long screeningId = req.getScreeningId();
+        // Overload protection must run before idempotency lookup / cache miss DB access.
+        trafficGuard.acquireOrder(userId, channelCode, screeningId);
         try {
-            txTemplate.executeWithoutResult(
-                    status -> {
-                        orderMapper.insert(order);
-                        insertLog(
-                                meta.getScreeningId(),
-                                orderNo,
-                                order.getSeatOffsets(),
-                                LogAction.OCCUPY,
-                                "OK");
-                    });
-        } catch (Exception e) {
-            // DB failed after Redis already occupied the seats -> compensate in Redis
-            log.warn("create order failed, compensating redis, orderNo={}", orderNo, e);
-            compensateRelease(meta.getScreeningId(), orderNo, order.getSeatOffsets(), offsetArr);
-            if (e instanceof DuplicateKeyException && req.getRequestId() != null) {
+            if (req.getRequestId() != null) {
                 TicketOrder existing = findByRequestId(channelCode, req.getRequestId());
                 if (existing != null) {
+                    if (!existing.getUserId().equals(userId)) {
+                        throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT);
+                    }
                     return toVO(existing);
                 }
             }
-            throw new BizException(ErrorCode.INTERNAL, "下单失败,请重试");
+            ScreeningMeta meta = screeningCache.getMeta(screeningId);
+            if (meta.getStatus() == null || meta.getStatus() != 1) {
+                throw new BizException(ErrorCode.ORDER_STATUS_INVALID, "场次不可售");
+            }
+            LocalDateTime now = LocalDateTime.now();
+            if (meta.getStartTime() == null || !meta.getStartTime().isAfter(now)) {
+                throw new BizException(ErrorCode.ORDER_STATUS_INVALID, "场次已开场，不可售票");
+            }
+            List<Integer> offsets = new ArrayList<>();
+            for (SeatRef s : req.getSeats()) {
+                if (s.getRow() < 1
+                        || s.getRow() > meta.getRows()
+                        || s.getCol() < 1
+                        || s.getCol() > meta.getCols()) {
+                    throw new BizException(
+                            ErrorCode.BAD_REQUEST, "座位坐标越界: " + s.getRow() + "-" + s.getCol());
+                }
+                int offset = (s.getRow() - 1) * meta.getCols() + (s.getCol() - 1);
+                if (offsets.contains(offset)) {
+                    throw new BizException(ErrorCode.BAD_REQUEST, "座位重复");
+                }
+                offsets.add(offset);
+            }
+            int[] offsetArr = offsets.stream().mapToInt(Integer::intValue).toArray();
+            validateContiguous(offsets, meta.getCols());
+
+            LocalDateTime expireAt = now.plusMinutes(expireMinutes);
+            if (expireAt.isAfter(meta.getStartTime())) {
+                expireAt = meta.getStartTime();
+            }
+            String orderNo = "GT" + UUID.randomUUID().toString().replace("-", "");
+
+            long occupyResult = seatOps.occupy(meta.getScreeningId(), orderNo, offsetArr);
+            if (occupyResult == 1) {
+                metrics.occupyConflict();
+                throw new BizException(ErrorCode.SEAT_OCCUPIED);
+            }
+            if (occupyResult != 0) {
+                throw new BizException(ErrorCode.INTERNAL, "座位锁定失败,请重试");
+            }
+
+            TicketOrder order = pendingOrder(orderNo, meta.getScreeningId(), userId, channelCode,
+                    req.getRequestId(), offsetArr, meta.getCols(), meta.getPrice(), now, expireAt);
+
+            try {
+                txTemplate.executeWithoutResult(status -> insertPending(order));
+            } catch (Exception e) {
+                // DB failed after Redis already occupied the seats -> compensate in Redis
+                log.warn("create order failed, compensating redis, orderNo={}", orderNo, e);
+                compensateRelease(meta.getScreeningId(), orderNo, order.getSeatOffsets(), offsetArr);
+                if (e instanceof DuplicateKeyException && req.getRequestId() != null) {
+                    TicketOrder existing = findByRequestId(channelCode, req.getRequestId());
+                    if (existing != null) {
+                        if (!existing.getUserId().equals(userId)) {
+                            throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT);
+                        }
+                        return toVO(existing);
+                    }
+                }
+                throw new BizException(ErrorCode.INTERNAL, "下单失败,请重试");
+            }
+            metrics.occupyOk();
+            return toVO(order);
+        } finally {
+            trafficGuard.releaseOrder(screeningId);
         }
-        metrics.occupyOk();
-        return toVO(order);
+    }
+
+    private static void validateContiguous(List<Integer> offsets, int cols) {
+        if (offsets.size() <= 1) {
+            return;
+        }
+        List<Integer> sorted = offsets.stream().sorted().toList();
+        int row = sorted.get(0) / cols;
+        for (int i = 1; i < sorted.size(); i++) {
+            int offset = sorted.get(i);
+            if (offset / cols != row || offset != sorted.get(i - 1) + 1) {
+                throw new BizException(
+                        ErrorCode.BAD_REQUEST, "同一订单的座位必须在同一排且连续，不能隔位选座");
+            }
+        }
+    }
+
+    static TicketOrder pendingOrder(String no, long screening, long userId, String channel,
+            String requestId, int[] offsets, int cols, BigDecimal price,
+            LocalDateTime now, LocalDateTime expiry) {
+        TicketOrder order = new TicketOrder();
+        order.setOrderNo(no);
+        order.setScreeningId(screening);
+        order.setUserId(userId);
+        order.setChannelCode(channel);
+        order.setRequestId(requestId);
+        order.setSeatOffsets(Arrays.stream(offsets).mapToObj(String::valueOf).collect(Collectors.joining(",")));
+        order.setSeatLabels(Arrays.stream(offsets)
+                .mapToObj(i -> (i / cols + 1) + "排" + (i % cols + 1) + "座").collect(Collectors.joining(",")));
+        order.setAmount(price.multiply(BigDecimal.valueOf(offsets.length)));
+        order.setStatus(OrderStatus.PENDING_PAY);
+        order.setExpireAt(expiry);
+        order.setCreateTime(now);
+        order.setUpdateTime(now);
+        return order;
+    }
+
+    void insertPending(TicketOrder order) {
+        orderMapper.insert(order);
+        insertLog(order.getScreeningId(), order.getOrderNo(), order.getSeatOffsets(), LogAction.OCCUPY, "OK");
     }
 
     private void compensateRelease(
@@ -183,7 +223,6 @@ public class OrderService {
     public OrderVO pay(String orderNo) {
         int rows = orderMapper.payBeforeDeadline(orderNo);
         if (rows == 1) {
-            redis.opsForZSet().remove(RedisKeys.ORDER_EXPIRE, orderNo);
             TicketOrder paid = requireOrder(orderNo);
             insertLog(
                     paid.getScreeningId(),
@@ -200,7 +239,7 @@ public class OrderService {
         }
         if (OrderStatus.PENDING_PAY.equals(order.getStatus())
                 || OrderStatus.EXPIRED.equals(order.getStatus())) {
-            throw new BizException(ErrorCode.ORDER_STATUS_INVALID, "已超过支付截止时间");
+            throw new BizException(ErrorCode.ORDER_STATUS_INVALID, "已超过支付截止时间或场次已开场");
         }
         throw new BizException(ErrorCode.ORDER_STATUS_INVALID, "订单当前状态不可支付: " + order.getStatus());
     }
@@ -245,29 +284,7 @@ public class OrderService {
                                 }));
         if (expired) {
             metrics.orderExpired();
-            return;
         }
-        TicketOrder order =
-                orderMapper.selectOne(
-                        Wrappers.<TicketOrder>lambdaQuery().eq(TicketOrder::getOrderNo, orderNo));
-        if (order != null && OrderStatus.PENDING_PAY.equals(order.getStatus())) {
-            long deadline =
-                    order.getExpireAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-            // A stale score can wake us early. XX preserves a concurrent payment's removal.
-            redis.execute(
-                    (RedisCallback<Boolean>)
-                            connection ->
-                                    connection
-                                            .zSetCommands()
-                                            .zAdd(
-                                                    RedisKeys.ORDER_EXPIRE.getBytes(
-                                                            StandardCharsets.UTF_8),
-                                                    deadline,
-                                                    orderNo.getBytes(StandardCharsets.UTF_8),
-                                                    ZAddArgs.ifExists()));
-            return;
-        }
-        redis.opsForZSet().remove(RedisKeys.ORDER_EXPIRE, orderNo);
     }
 
     public OrderVO get(String orderNo, Long userId) {
@@ -286,9 +303,19 @@ public class OrderService {
                                 .eq(TicketOrder::getUserId, userId)
                                 .orderByDesc(TicketOrder::getCreateTime)
                                 .last("limit 50"));
+        Map<String, RefundOrder> refunds = new HashMap<>();
+        if (!orders.isEmpty()) {
+            List<String> orderNos = orders.stream().map(TicketOrder::getOrderNo).toList();
+            for (RefundOrder refund :
+                    refundMapper.selectList(
+                            Wrappers.<RefundOrder>lambdaQuery()
+                                    .in(RefundOrder::getOrderNo, orderNos))) {
+                refunds.put(refund.getOrderNo(), refund);
+            }
+        }
         List<OrderVO> res = new ArrayList<>();
         for (TicketOrder o : orders) {
-            res.add(toVO(o));
+            res.add(toVO(o, refunds.get(o.getOrderNo())));
         }
         return res;
     }
@@ -342,6 +369,17 @@ public class OrderService {
     }
 
     public OrderVO toVO(TicketOrder o) {
+        RefundOrder refund = null;
+        if (OrderStatus.REFUNDED.equals(o.getStatus())) {
+            refund =
+                    refundMapper.selectOne(
+                            Wrappers.<RefundOrder>lambdaQuery()
+                                    .eq(RefundOrder::getOrderNo, o.getOrderNo()));
+        }
+        return toVO(o, refund);
+    }
+
+    private OrderVO toVO(TicketOrder o, RefundOrder refund) {
         OrderVO vo = new OrderVO();
         vo.setOrderNo(o.getOrderNo());
         vo.setScreeningId(o.getScreeningId());
@@ -354,6 +392,12 @@ public class OrderService {
         if (o.getExpireAt() != null && OrderStatus.PENDING_PAY.equals(o.getStatus())) {
             long remain = Duration.between(LocalDateTime.now(), o.getExpireAt()).getSeconds();
             vo.setRemainSeconds(Math.max(0, remain));
+        }
+        if (refund != null) {
+            vo.setRefundNo(refund.getRefundNo());
+            vo.setRefundFee(refund.getFee());
+            vo.setRefundAmount(refund.getRefundAmount());
+            vo.setRefundTime(refund.getCreateTime());
         }
         return vo;
     }

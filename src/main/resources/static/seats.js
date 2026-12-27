@@ -21,14 +21,21 @@
     mapReady = false,
     readingMap = false;
   let mapVersion = 0;
-  let ticket = null,
-    order = null,
+  let order = null,
     requestId = null;
   let operation = "",
     authVersion = 0,
     orderRead = 0,
     nextOrderCheck = 0;
   let lastMapCheck = 0;
+  let waitRequest = null;
+
+  function resetSuggestion() {
+    waitRequest = null;
+    $("suggestion").textContent = "";
+    $("joinWaitlist").hidden = true;
+    $("waitlistLink").hidden = true;
+  }
 
   function purchaseError(text = "") {
     $("purchaseError").textContent = text;
@@ -52,6 +59,20 @@
         16,
       ) || 0;
     return ((byte >> (7 - (offset & 7))) & 1) === 1;
+  }
+
+  function isContiguous(offsets) {
+    if (offsets.size <= 1) return true;
+    const sorted = [...offsets].sort((a, b) => a - b);
+    const row = Math.floor(sorted[0] / meta.cols);
+    for (let i = 1; i < sorted.length; i++) {
+      if (
+        Math.floor(sorted[i] / meta.cols) !== row ||
+        sorted[i] !== sorted[i - 1] + 1
+      )
+        return false;
+    }
+    return true;
   }
 
   function paintSeat(button, offset) {
@@ -133,21 +154,14 @@
     $("purchaseHint").textContent = hint;
   }
 
-  function showTicketState() {
-    let label = GT.loggedIn() ? "待领取" : "请先登录";
-    if (ticket)
-      label = ticket.fresh
-        ? "有效 · " +
-          countdown(Math.max(0, Math.ceil((ticket.until - Date.now()) / 1000)))
-        : "已领取";
-    $("tokenState").textContent = label;
-  }
-
   function drawCheckout() {
+    $("seatAssistant").hidden = !!order || meta?.status !== 1;
+    $("seatAssistant").inert = !!operation || !mapReady;
     $("selectionDetails").hidden = !!order;
     $("orderDetails").hidden = !order;
     $("allOrders").hidden = !order;
     $("cancelBtn").hidden = order?.status !== "PENDING_PAY";
+    $("refundBtn").hidden = order?.status !== "PAID";
     $("summaryHeading").textContent = order ? "订单明细" : "选座明细";
     $("summaryLabel").textContent = order ? "YOUR TICKET" : "YOUR SELECTION";
     $("showId").textContent = screeningId || "—";
@@ -169,35 +183,36 @@
       if (order.status === "PENDING_PAY") {
         const expired = remaining(order) === 0;
         $("cancelBtn").disabled = expired || !!operation;
+        $("refundBtn").disabled = true;
         primary(
           operation === "pay" ? "支付中…" : "模拟支付",
           expired,
           "请在倒计时结束前完成模拟支付。",
         );
       } else {
-        primary("继续选座", false, "");
+        $("refundBtn").disabled = order.status !== "PAID" || !!operation;
+        primary(
+          "继续选座",
+          false,
+          order.status === "PAID"
+            ? "已支付订单可在本页或「我的订单」申请退票。"
+            : "",
+        );
       }
       return;
     }
     drawSelection();
-    showTicketState();
     if (!meta || !mapReady)
       primary(readingMap ? "正在加载…" : "座位图不可用", true, "");
     else if (meta.status !== 1)
       primary("场次不可售", true, "可通过首页选择其他场次。");
     else if (!GT.loggedIn())
-      primary("登录后购票", false, "登录后可领取本场购票资格。");
-    else if (!ticket)
-      primary(
-        operation === "token" ? "领取中…" : "领取购票资格",
-        false,
-        "每笔订单需要领取一次购票资格。",
-      );
+      primary("登录后购票", false, "登录后即可选座下单。");
     else
       primary(
         operation === "create" ? "正在下单…" : "确认下单",
         !selected.size,
-        "单笔订单最多 6 个座位。",
+        "单笔订单最多 6 个座位，且需同排连续。",
       );
   }
 
@@ -249,7 +264,12 @@
         }
       if (removed) {
         requestId = null;
-        GT.toast("部分座位已被占用，已从选择中移除");
+        if (!isContiguous(selected)) {
+          selected.clear();
+          GT.toast("部分座位已被占用，已清空选择");
+        } else {
+          GT.toast("部分座位已被占用，已从选择中移除");
+        }
       }
       if (changed) drawMap();
       else measureMap();
@@ -305,17 +325,7 @@
     purchaseError();
     drawCheckout();
     try {
-      if (action === "token") {
-        const started = Date.now();
-        const result = await GT.post("/api/ticket/token", { screeningId });
-        if (version !== authVersion) return;
-        // SET NX does not renew an existing token. Only a fresh grant has a known TTL.
-        ticket = {
-          until: started + Number(result.expiresInSeconds) * 1000,
-          fresh: result.granted === true,
-        };
-        GT.toast(result.granted ? "已领取本场购票资格" : "本场购票资格已领取");
-      } else if (action === "create") {
+      if (action === "create") {
         const seats = [...selected]
           .sort((a, b) => a - b)
           .map((offset) => ({
@@ -333,7 +343,6 @@
         if (version !== authVersion) return;
         updateOrder(result);
         requestId = null;
-        ticket = null;
         selected.clear();
         drawMap();
         GT.toast("订单已创建");
@@ -344,6 +353,24 @@
         ) {
           $("summary").scrollIntoView({ block: "start" });
         }
+      } else if (action === "refund") {
+        const result = await GT.post(
+          "/api/order/" + encodeURIComponent(order.orderNo) + "/refund",
+        );
+        if (version !== authVersion) return;
+        GT.toast(
+          "已退款 ¥" +
+            Number(result.refundAmount).toFixed(2) +
+            "（手续费 ¥" +
+            Number(result.fee).toFixed(2) +
+            "）",
+        );
+        const updated = await GT.api(
+          "/api/order/" + encodeURIComponent(order.orderNo),
+        );
+        if (version !== authVersion) return;
+        updateOrder(updated);
+        await loadMap(true);
       } else {
         const result = await GT.post(
           "/api/order/" + encodeURIComponent(order.orderNo) + "/" + action,
@@ -356,10 +383,10 @@
     } catch (error) {
       if (version !== authVersion) return;
       const failLabel = {
-        token: "领取失败",
         create: "下单未完成",
         pay: "支付未完成",
         cancel: "取消未完成",
+        refund: "退票未完成",
       }[action];
       purchaseError(
         failLabel +
@@ -369,8 +396,6 @@
       );
       GT.toast(failLabel + " · " + error.message);
       if (action === "create") {
-        // The server may consume the token even when a seat conflict rejects the order.
-        ticket = null;
         await loadMap(true);
       }
       if (order) nextOrderCheck = 0;
@@ -394,9 +419,8 @@
         $("hallTitle").scrollIntoView({ block: "start" });
     } else if (!GT.loggedIn()) GT.openLogin();
     else if (order && remaining(order) > 0) mutate("pay");
-    else if (!order && mapReady && meta.status === 1) {
-      if (!ticket || Date.now() >= ticket.until) mutate("token");
-      else if (selected.size) mutate("create");
+    else if (!order && mapReady && meta.status === 1 && selected.size) {
+      mutate("create");
     }
   }
 
@@ -404,12 +428,19 @@
     const button = event.target.closest("button[data-offset]");
     if (!button || button.disabled || operation || order || !mapReady) return;
     const offset = Number(button.dataset.offset);
-    if (selected.has(offset)) selected.delete(offset);
-    else if (selected.size < 6) selected.add(offset);
+    const next = new Set(selected);
+    if (next.has(offset)) next.delete(offset);
+    else if (next.size < 6) next.add(offset);
     else {
       GT.toast("单笔订单最多选择 6 个座位");
       return;
     }
+    if (!isContiguous(next)) {
+      GT.toast("同一订单的座位必须在同一排且连续，不能隔位选座");
+      return;
+    }
+    selected.clear();
+    for (const value of next) selected.add(value);
     requestId = null;
     purchaseError();
     paintSeat(button, offset);
@@ -443,10 +474,73 @@
     }
   });
 
+  async function findGroup(join) {
+    if (operation || order || !mapReady) return;
+    if (join && !GT.loggedIn()) { GT.openLogin(); return; }
+    const version = authVersion;
+    const partySize = Number($("partySize").value);
+    const zone = $("seatZone").value;
+    operation = join ? "waitlist" : "recommend";
+    drawCheckout();
+    try {
+      if (join) {
+        waitRequest ??= globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+        const entry = await GT.post("/api/waitlist", { screeningId, partySize, zone, requestId: waitRequest });
+        if (version !== authVersion) return;
+        selected.clear();
+        requestId = null;
+        drawMap();
+        $("suggestion").textContent = entry.state === "MATCHED" ? "已为你留座，请查看订单。" : "候补已登记，可在我的订单中查看进度。";
+        $("joinWaitlist").hidden = true;
+        $("waitlistLink").hidden = false;
+      } else {
+        resetSuggestion();
+        const result = await GT.api('/api/screenings/' + screeningId + '/recommendation?partySize=' + partySize + '&zone=' + zone);
+        if (version !== authVersion) return;
+        const block = result.block;
+        if (!block) {
+          $("suggestion").textContent = "暂无整组连座。候补成功会自动生成待支付订单，需在倒计时内支付。";
+          $("joinWaitlist").hidden = false;
+          return;
+        }
+        await loadMap(true);
+        if (version !== authVersion || !mapReady) return;
+        const start = (block.row - 1) * meta.cols + block.firstCol - 1;
+        const group = Array.from({length: partySize}, (_, i) => start + i);
+        if (group.some(occupied)) throw new Error("这组座位刚被选走，请重新推荐");
+        selected.clear();
+        for (const seat of group) selected.add(seat);
+        requestId = null;
+        drawMap();
+        $("suggestion").textContent = '已选第 ' + block.row + ' 排 ' + block.firstCol + '–' + block.lastCol + ' 座，确认下单后留座。';
+      }
+    } catch (error) {
+      if (version === authVersion) {
+        $("suggestion").textContent = error.message;
+        if (join) $("waitlistLink").hidden = false;
+      }
+    } finally {
+      if (version === authVersion) { operation = ""; drawCheckout(); }
+    }
+  }
+  $("partySize").addEventListener("change", resetSuggestion);
+  $("seatZone").addEventListener("change", resetSuggestion);
+  $("suggestSeats").addEventListener("click", () => findGroup(false));
+  $("joinWaitlist").addEventListener("click", () => findGroup(true));
   $("orderBtn").addEventListener("click", primaryAction);
   $("mobileBuy").addEventListener("click", primaryAction);
   $("cancelBtn").addEventListener("click", () => {
     if (order?.status === "PENDING_PAY" && remaining(order)) mutate("cancel");
+  });
+  $("refundBtn").addEventListener("click", () => {
+    if (
+      order?.status === "PAID" &&
+      !operation &&
+      window.confirm(
+        "退票规则：开场前 24 小时以上免手续费，2–24 小时收 10%，2 小时内收 20%，开场后不可退。确认申请退票？",
+      )
+    )
+      mutate("refund");
   });
   $("refreshMap").addEventListener("click", () => loadMap());
   $("screeningId").value = rawId;
@@ -459,8 +553,9 @@
   });
   window.addEventListener("gt-auth", () => {
     authVersion++;
+    resetSuggestion();
     orderRead++;
-    ticket = order = requestId = null;
+    order = requestId = null;
     operation = "";
     purchaseError();
     if (meta) drawMap();
@@ -471,12 +566,6 @@
 
   function tick() {
     if (document.hidden || operation) return;
-    if (ticket && ticket.until <= Date.now()) {
-      ticket = null;
-      GT.toast("购票资格已到期，请重新领取");
-      drawCheckout();
-      loadMap();
-    } else if (ticket) showTicketState();
     if (order?.status === "PENDING_PAY") {
       $("orderTime").textContent = timeLabel(order);
       if (remaining(order) === 0 && !$("orderBtn").disabled) drawCheckout();

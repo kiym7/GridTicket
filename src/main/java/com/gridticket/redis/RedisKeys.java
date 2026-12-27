@@ -1,9 +1,6 @@
 package com.gridticket.redis;
 
 public final class RedisKeys {
-    public static final String ORDER_EXPIRE = "order:expire";
-    public static final String CINEMA_GEO = "cinema:geo";
-
     private RedisKeys() {}
 
     public static String seatMap(long screeningId) {
@@ -22,31 +19,43 @@ public final class RedisKeys {
         return "screening:null:" + screeningId;
     }
 
-    public static String ticketToken(long screeningId, long userId) {
-        return "ticket:token:" + screeningId + ":" + userId;
+    public static String channelQuota(String appKey) {
+        return "rate:channel:" + appKey;
     }
 
-    public static String channelBucket(String appKey) {
-        return "bucket:channel:" + appKey;
+    public static String orderRateGlobal() {
+        return "rate:order:global";
     }
 
-    public static String userBucket(long userId) {
-        return "bucket:user:" + userId;
+    public static String orderRateScreening(long screeningId) {
+        return "rate:order:screening:" + screeningId;
+    }
+
+    public static String orderRateUser(long userId) {
+        return "rate:order:user:" + userId;
+    }
+
+    public static String orderRateChannel(String channelCode) {
+        return "rate:order:channel:" + channelCode;
+    }
+
+    public static String orderInflightGlobal() {
+        return "inflight:order:global";
+    }
+
+    public static String orderInflightScreening(long screeningId) {
+        return "inflight:order:screening:" + screeningId;
     }
 
     public static String nonce(String appKey, String nonce) {
         return "openapi:nonce:" + appKey + ":" + nonce;
     }
 
-    public static String loginToken(String token) {
-        return "login:token:" + token;
+    public static String authSession(String token) {
+        return "auth:session:" + token;
     }
 
     public static String channelApp(String appKey) {
         return "channel:app:" + appKey;
-    }
-
-    public static String cacheLock(String key) {
-        return "lock:" + key;
     }
 }

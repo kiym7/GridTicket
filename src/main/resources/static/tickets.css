@@ -1,6 +1,24 @@
 .ticket-page [hidden] {
   display: none !important;
 }
+.tk-assistant, .tk-waitlist {
+  margin: 12px 0 20px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold);
+  border-radius: 8px;
+}
+.tk-assistant h3, .tk-waitlist h2 { margin: 0 0 12px; font-size: 18px; }
+.tk-assistant-controls, .tk-wait-row { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.tk-assistant label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.tk-assistant select {
+  padding: 8px 12px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 14px;
+}
+.tk-assistant .tk-help:empty, .tk-waitlist .tk-help:empty { display: none; }
+.tk-wait-row { align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.tk-wait-row a { margin-right: auto; }
 .ticket-main {
   padding-block: 29px 76px;
   min-height: calc(100vh - 230px);
@@ -351,9 +369,6 @@
 .tk-receipt-line strong {
   color: var(--ink);
   font-weight: 500;
-}
-#tokenState {
-  font-variant-numeric: tabular-nums;
 }
 .tk-pick-title {
   margin: 19px 0 9px;

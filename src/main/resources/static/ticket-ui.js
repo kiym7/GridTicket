@@ -45,6 +45,11 @@ window.TicketUI = (() => {
     }
     if (order.status === "PAID" && order.payTime)
       return "支付于 " + localTime(order.payTime);
+    if (order.status === "REFUNDED") {
+      const amount = order.refundAmount != null ? " " + money(order.refundAmount) : "";
+      const fee = order.refundFee != null ? "（手续费 " + money(order.refundFee) + "）" : "";
+      return "已退款" + amount + fee;
+    }
     if (order.status === "EXPIRED") return "付款超时，订单已关闭";
     if (order.status === "CANCELLED") return "订单已取消";
     return "";

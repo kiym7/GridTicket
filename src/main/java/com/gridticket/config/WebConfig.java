@@ -1,8 +1,8 @@
 package com.gridticket.config;
 
+import com.gridticket.auth.AuthSessionInterceptor;
+import com.gridticket.auth.ChannelQuotaInterceptor;
 import com.gridticket.auth.ChannelSignInterceptor;
-import com.gridticket.auth.LoginInterceptor;
-import com.gridticket.auth.RateLimitInterceptor;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -11,31 +11,28 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    private final LoginInterceptor loginInterceptor;
+    private final AuthSessionInterceptor authSessionInterceptor;
     private final ChannelSignInterceptor channelSignInterceptor;
-    private final RateLimitInterceptor rateLimitInterceptor;
+    private final ChannelQuotaInterceptor channelQuotaInterceptor;
 
     public WebConfig(
-            LoginInterceptor loginInterceptor,
+            AuthSessionInterceptor authSessionInterceptor,
             ChannelSignInterceptor channelSignInterceptor,
-            RateLimitInterceptor rateLimitInterceptor) {
-        this.loginInterceptor = loginInterceptor;
+            ChannelQuotaInterceptor channelQuotaInterceptor) {
+        this.authSessionInterceptor = authSessionInterceptor;
         this.channelSignInterceptor = channelSignInterceptor;
-        this.rateLimitInterceptor = rateLimitInterceptor;
+        this.channelQuotaInterceptor = channelQuotaInterceptor;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         // Browsing (movies / cinemas / screenings / seat map) is public;
-        // only ordering, ticket tokens and "my orders" require login.
-        registry.addInterceptor(loginInterceptor)
+        // only ordering and "my orders" require login.
+        registry.addInterceptor(authSessionInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(
                         "/api/login", "/api/movies/**", "/api/cinema/**", "/api/screenings/**");
-        registry.addInterceptor(rateLimitInterceptor)
-                .addPathPatterns("/api/**")
-                .addPathPatterns("/openapi/**")
-                .excludePathPatterns("/api/login");
         registry.addInterceptor(channelSignInterceptor).addPathPatterns("/openapi/**");
+        registry.addInterceptor(channelQuotaInterceptor).addPathPatterns("/openapi/**");
     }
 }

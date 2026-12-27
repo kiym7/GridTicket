@@ -186,6 +186,13 @@
     scheduleRequest = 0,
     geoRequest = 0;
   let nearby = new Map();
+  const areaLocations = {
+    center: { x: 116.32, y: 39.98, label: "北京市中心" },
+    zgc: { x: 116.316833, y: 39.984253, label: "中关村" },
+    guomao: { x: 116.458375, y: 39.908722, label: "国贸" },
+    wangjing: { x: 116.470183, y: 39.996174, label: "望京" },
+  };
+  let userLocation = areaLocations.center;
   const money = (value) => "¥" + Number(value).toFixed(2);
   const booking = (show) =>
     "/seats.html?screeningId=" + encodeURIComponent(show.screeningId);
@@ -421,11 +428,18 @@
         message($("showList"), e.message, () => cinemaShows(cinema, card));
     }
   }
+  function applyAreaSelection() {
+    const area = areaLocations[$("area").value] || areaLocations.center;
+    userLocation = { x: area.x, y: area.y };
+    $("cinemaLocation").textContent =
+      "当前位置：" + area.label + "，按距离显示附近影院";
+  }
+
   async function loadCinemas() {
     const version = ++geoRequest;
     const query = new URLSearchParams({
-      x: $("lng").value,
-      y: $("lat").value,
+      x: userLocation.x,
+      y: userLocation.y,
       radius: $("radius").value,
     });
     message($("cinemaCards"), "正在查找附近影院…");
@@ -436,7 +450,7 @@
       if (!cinemas.length) {
         message(
           $("cinemaCards"),
-          "范围内没有影院，可以调整坐标或半径后再查找。",
+          "范围内没有影院，可以扩大搜索半径后再查找。",
         );
         return;
       }
@@ -470,8 +484,13 @@
   };
   $("geoForm").onsubmit = (e) => {
     e.preventDefault();
+    applyAreaSelection();
     loadCinemas();
   };
+  $("area").addEventListener("change", () => {
+    applyAreaSelection();
+    loadCinemas();
+  });
   loadMovies();
   loadCinemas();
 })();

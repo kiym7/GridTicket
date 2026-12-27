@@ -1,26 +1,15 @@
 package com.gridticket.controller;
 
-import com.gridticket.auth.UserHolder;
-import com.gridticket.common.BizException;
-import com.gridticket.common.ErrorCode;
+import com.gridticket.auth.AuthAttributes;
 import com.gridticket.common.Result;
 import com.gridticket.dto.OrderCreateRequest;
 import com.gridticket.dto.OrderVO;
-import com.gridticket.redis.RedisKeys;
-import com.gridticket.redis.SeatOps;
 import com.gridticket.service.OrderService;
 
 import jakarta.validation.Valid;
 
-import lombok.Data;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-
-import java.time.Duration;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
@@ -28,67 +17,42 @@ import java.util.Map;
 public class OrderController {
 
     private final OrderService orderService;
-    private final SeatOps seatOps;
-    private final StringRedisTemplate redis;
 
-    @Value("${gridticket.order.ticket-token-ttl-seconds:300}")
-    private long ticketTokenTtlSeconds;
-
-    public OrderController(OrderService orderService, SeatOps seatOps, StringRedisTemplate redis) {
+    public OrderController(OrderService orderService) {
         this.orderService = orderService;
-        this.seatOps = seatOps;
-        this.redis = redis;
-    }
-
-    @PostMapping("/ticket/token")
-    public Result<Map<String, Object>> ticketToken(@RequestBody TokenRequest req) {
-        Long userId = UserHolder.get();
-        String key = RedisKeys.ticketToken(req.getScreeningId(), userId);
-        Boolean created =
-                redis.opsForValue()
-                        .setIfAbsent(key, "1", Duration.ofSeconds(ticketTokenTtlSeconds));
-        return Result.ok(
-                Map.of(
-                        "screeningId",
-                        req.getScreeningId(),
-                        "expiresInSeconds",
-                        ticketTokenTtlSeconds,
-                        "granted",
-                        Boolean.TRUE.equals(created)));
     }
 
     @PostMapping("/order")
-    public Result<OrderVO> create(@Valid @RequestBody OrderCreateRequest req) {
-        Long userId = UserHolder.get();
-        boolean consumed = seatOps.consumeTicketToken(req.getScreeningId(), userId);
-        if (!consumed) {
-            throw new BizException(ErrorCode.NO_TICKET_TOKEN);
-        }
+    public Result<OrderVO> create(
+            @Valid @RequestBody OrderCreateRequest req,
+            @RequestAttribute(AuthAttributes.USER_ID) Long userId) {
         return Result.ok(orderService.create(req, userId, "APP"));
     }
 
     @GetMapping("/order/{orderNo}")
-    public Result<OrderVO> get(@PathVariable String orderNo) {
-        return Result.ok(orderService.get(orderNo, UserHolder.get()));
+    public Result<OrderVO> get(
+            @PathVariable String orderNo,
+            @RequestAttribute(AuthAttributes.USER_ID) Long userId) {
+        return Result.ok(orderService.get(orderNo, userId));
     }
 
     @GetMapping("/orders")
-    public Result<java.util.List<OrderVO>> myOrders() {
-        return Result.ok(orderService.listMine(UserHolder.get()));
+    public Result<java.util.List<OrderVO>> myOrders(
+            @RequestAttribute(AuthAttributes.USER_ID) Long userId) {
+        return Result.ok(orderService.listMine(userId));
     }
 
     @PostMapping("/order/{orderNo}/pay")
-    public Result<OrderVO> pay(@PathVariable String orderNo) {
-        return Result.ok(orderService.payMine(orderNo, UserHolder.get()));
+    public Result<OrderVO> pay(
+            @PathVariable String orderNo,
+            @RequestAttribute(AuthAttributes.USER_ID) Long userId) {
+        return Result.ok(orderService.payMine(orderNo, userId));
     }
 
     @PostMapping("/order/{orderNo}/cancel")
-    public Result<OrderVO> cancel(@PathVariable String orderNo) {
-        return Result.ok(orderService.cancel(orderNo, UserHolder.get()));
-    }
-
-    @Data
-    public static class TokenRequest {
-        private Long screeningId;
+    public Result<OrderVO> cancel(
+            @PathVariable String orderNo,
+            @RequestAttribute(AuthAttributes.USER_ID) Long userId) {
+        return Result.ok(orderService.cancel(orderNo, userId));
     }
 }

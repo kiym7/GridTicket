@@ -6,13 +6,13 @@
 
 | 电影首页 | 场次与附近影院 |
 | :---: | :---: |
-| [<img src="docs/screenshots/home.png" width="480" alt="精选影片与海报墙">](docs/screenshots/home.png) | [<img src="docs/screenshots/showtimes-and-cinemas.png" width="480" alt="场次时间、票价及影院距离">](docs/screenshots/showtimes-and-cinemas.png) |
+| [<img src="docs/screenshots/previews/home.png" width="480" alt="精选影片与海报墙">](docs/screenshots/home.png) | [<img src="docs/screenshots/previews/showtimes-and-cinemas.png" width="480" alt="场次时间、票价及影院距离">](docs/screenshots/showtimes-and-cinemas.png) |
 | **账号登录** | **选座下单** |
-| [<img src="docs/screenshots/account-login.png" width="480" alt="演示账号登录弹窗">](docs/screenshots/account-login.png) | [<img src="docs/screenshots/seat-selection.png" width="480" alt="影厅座位图、已选座位及合计金额">](docs/screenshots/seat-selection.png) |
+| [<img src="docs/screenshots/previews/account-login.png" width="480" alt="演示账号登录弹窗">](docs/screenshots/account-login.png) | [<img src="docs/screenshots/previews/seat-selection.png" width="480" alt="影厅座位图、已选座位及合计金额">](docs/screenshots/seat-selection.png) |
 | **我的订单** | **票务运维面板** |
-| [<img src="docs/screenshots/orders.png" width="480" alt="已支付、已退款和已取消的票根式订单">](docs/screenshots/orders.png) | [<img src="docs/screenshots/ops-dashboard.png" width="480" alt="业务计数器、对账与退款回调入口">](docs/screenshots/ops-dashboard.png) |
+| [<img src="docs/screenshots/previews/orders.png" width="480" alt="已支付、已退款和已取消的票根式订单">](docs/screenshots/orders.png) | [<img src="docs/screenshots/previews/ops-dashboard.png" width="480" alt="业务计数器、对账与退款回调入口">](docs/screenshots/ops-dashboard.png) |
 | **最近差异弹窗** | **最近退款弹窗** |
-| [<img src="docs/screenshots/ops-reconcile-diff.png" width="480" alt="最近差异弹窗">](docs/screenshots/ops-reconcile-diff.png) | [<img src="docs/screenshots/ops-refunds.png" width="480" alt="最近退款弹窗">](docs/screenshots/ops-refunds.png) |
+| [<img src="docs/screenshots/previews/ops-reconcile-diff.png" width="480" alt="最近差异弹窗">](docs/screenshots/ops-reconcile-diff.png) | [<img src="docs/screenshots/previews/ops-refunds.png" width="480" alt="最近退款弹窗">](docs/screenshots/ops-refunds.png) |
 
 ## 快速开始
 
